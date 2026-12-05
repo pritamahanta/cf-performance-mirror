@@ -1,36 +1,33 @@
-import type { CodeforcesContest, CodeforcesProblem } from '../types/codeforces';
-
-/*
- * Pure logic for picking a problem's name and its contest's name out of
- * a contest.standings reply (no network), so it can be tested on its
- * own. See services/contestProblemInfoCache.ts for the fetching side.
- */
+import type { ProblemRef } from './friendSubmissions';
 
 export interface ContestProblemInfo {
-  contestName: string;
-  problemName: string;
+  contestName?: string;
+  problemName?: string;
 }
 
-/*
- * Null when either name is missing or blank - both are optional on
- * Codeforces' own objects - so the caller falls back to the problem's
- * letter alone, as it did before this existed.
- */
-export function pickContestProblemInfo(
-  contest: CodeforcesContest,
-  problems: readonly CodeforcesProblem[],
-  index: string,
-): ContestProblemInfo | null {
-  const problem = problems.find(
-    p => p.index.toUpperCase() === index.toUpperCase(),
+function labelText(element: Element | null): string {
+  return element?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+}
+
+export function readContestProblemInfo(
+  doc: Document,
+  problem: ProblemRef,
+): ContestProblemInfo {
+  const title = labelText(doc.querySelector('.problem-statement > .header > .title'));
+  const heading = /^([a-z][a-z0-9]*)\.\s+(.+)$/i.exec(title);
+  const problemName = heading && heading[1].toUpperCase() === problem.index.toUpperCase()
+    ? heading[2]
+    : undefined;
+
+  const contestPath = `/contest/${problem.contestId}`;
+  const sidebarLinks = doc.querySelectorAll<HTMLAnchorElement>(
+    '#sidebar .rtable th a[href], #sidebar .caption a[href]',
+  );
+  const contestLink = Array.from(sidebarLinks).find(
+    link => link.origin === doc.location?.origin &&
+      (link.pathname === contestPath || link.pathname === `${contestPath}/`) &&
+      labelText(link).length > 0,
   );
 
-  const contestName = contest.name?.trim();
-  const problemName = problem?.name?.trim();
-
-  if (!contestName || !problemName) {
-    return null;
-  }
-
-  return { contestName, problemName };
+  return { contestName: labelText(contestLink ?? null) || undefined, problemName };
 }
