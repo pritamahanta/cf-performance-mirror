@@ -364,7 +364,8 @@
 
 .cfpm-clock {
   position: relative;
-  display: flex;
+  display: grid;
+  grid-template-columns: 48px repeat(3, 20px);
   align-items: center;
   gap: 3px;
   padding: 2px 4px;
@@ -379,8 +380,9 @@
 }
 
 .cfpm-clock-time {
-  min-width: 5ch;
-  margin-inline: 2px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--cfpm-clock-text);
   font: 600 12px ui-monospace, monospace;
   font-variant-numeric: tabular-nums;
@@ -425,7 +427,6 @@
 .cfpm-clock .cfpm-clock-icon {
   display: grid;
   place-items: center;
-  flex: 0 0 20px;
   width: 20px;
   height: 20px;
   padding: 0;
@@ -457,7 +458,7 @@
   inset-inline-end: -1px;
   top: calc(100% + 5px);
   box-sizing: border-box;
-  min-width: 176px;
+  width: 176px;
   padding: 7px;
   border: 1px solid var(--cfpm-clock-border);
   border-radius: 5px;
@@ -472,7 +473,9 @@
   gap: 4px;
 }
 
-.cfpm-clock-modes button { flex: 1; }
+.cfpm-clock-modes button { display: grid; place-items: center; flex: 1; }
+.cfpm-clock-mode-timer svg { color: var(--cfpm-clock-timer-icon); }
+.cfpm-clock-mode-stopwatch svg { color: var(--cfpm-clock-stopwatch-icon); }
 .cfpm-clock-popover button,
 .cfpm-clock-popover input { padding: 4px 6px; }
 
@@ -486,5 +489,5 @@
 .cfpm-clock-duration label,
 #cfpm-clock-error { grid-column: 1 / -1; }
 .cfpm-clock-duration small { color: var(--cfpm-clock-muted); font-size: inherit; }
-.cfpm-clock-duration input { min-width: 0; font-family: ui-monospace, monospace; }
+#cfpm-clock-duration { width: 100%; min-width: 0; font-family: ui-monospace, monospace; }
 #cfpm-clock-error { white-space: normal; }

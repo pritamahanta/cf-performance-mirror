@@ -26,6 +26,7 @@ export function mountProblemClockHost(): HTMLElement | null {
     fallback?.classList.remove('cfpm-clock-room');
     const bounds = header.getBoundingClientRect();
     const toolbar = host.getBoundingClientRect();
+    if (toolbar.width === 0) return;
     const left = bounds.right - toolbar.width - 8;
     const textBoxes = rows.flatMap(row => {
       range.selectNodeContents(row);

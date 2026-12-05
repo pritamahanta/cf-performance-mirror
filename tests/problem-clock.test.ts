@@ -10,8 +10,10 @@ import {
 } from '../src/domain/problemClock.ts';
 import {
   loadProblemClock,
+  loadProblemClockVisibility,
   problemClockStorageKey,
   saveProblemClock,
+  saveProblemClockVisibility,
 } from '../src/services/problemClockStore.ts';
 
 test('contest and problemset links use one clock for the same problem', () => {
@@ -102,6 +104,10 @@ test('saved progress restores the running clock without leaking to other problem
     const restored = loadProblemClock(key);
     assert.ok(restored);
     assert.equal(problemClockReading(restored, 11000).seconds, 1490);
+    assert.equal(loadProblemClockVisibility(), true);
+    saveProblemClockVisibility(false);
+    assert.equal(loadProblemClockVisibility(), false);
+    assert.deepEqual(loadProblemClock(key), state);
     assert.equal(loadProblemClock(problemClockStorageKey('contest/2123/B')), null);
     values.set(key, '{"mode":"timer","durationSeconds":-5}');
     assert.equal(loadProblemClock(key), null);

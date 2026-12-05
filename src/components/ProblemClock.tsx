@@ -8,13 +8,19 @@ import {
   updateProblemClock,
 } from '../domain/problemClock';
 import type { ProblemClockAction } from '../domain/problemClock';
+import { useProblemClockVisibility } from '../hooks/useProblemClockVisibility';
 import { useTheme } from '../hooks/useTheme';
 import { loadProblemClock, problemClockStorageKey, saveProblemClock } from '../services/problemClockStore';
-import { CfpmMark } from './friends/shared';
+import { ClockModeIcon } from './ClockModeIcon';
 
 const MODE_LABELS = { timer: 'Timer', stopwatch: 'Stopwatch' } as const;
 
 export function ProblemClock({ problemKey }: { problemKey: string }) {
+  const [visible] = useProblemClockVisibility();
+  return visible ? <ProblemClockToolbar problemKey={problemKey} /> : null;
+}
+
+function ProblemClockToolbar({ problemKey }: { problemKey: string }) {
   const storageKey = problemClockStorageKey(problemKey);
   const [clock, setClock] = useState(() => loadProblemClock(storageKey) ?? createProblemClock());
   const [now, setNow] = useState(Date.now);
@@ -127,17 +133,18 @@ export function ProblemClock({ problemKey }: { problemKey: string }) {
     '--cfpm-clock-active-text': theme.btnActiveText,
     '--cfpm-clock-active-border': theme.btnActiveBorder,
     '--cfpm-clock-alert': theme.waBadgeText,
+    '--cfpm-clock-timer-icon': theme.tleFg,
+    '--cfpm-clock-stopwatch-icon': theme.problemLink,
     fontFamily: theme.fontFamily,
   } as CSSProperties;
 
   return (
     <section ref={toolbarRef} className="cfpm-clock" aria-label="CFPM problem clock" style={colors}>
-      <CfpmMark />
       <span
         className="cfpm-clock-time"
         role="timer"
         aria-label={mode === 'timer' ? 'Time remaining' : 'Elapsed time'}
-        title={reading.complete ? 'Time’s up' : modeLabel}
+        title={reading.complete ? 'Time’s up' : `${modeLabel} ${clockText}`}
         data-complete={reading.complete}
       >
         {clockText}
@@ -181,6 +188,9 @@ export function ProblemClock({ problemKey }: { problemKey: string }) {
             <button
               key={choice}
               type="button"
+              className={`cfpm-clock-mode-${choice}`}
+              aria-label={MODE_LABELS[choice]}
+              title={MODE_LABELS[choice]}
               aria-pressed={mode === choice}
               onClick={() => {
                 dispatch({ type: 'select', mode: choice });
@@ -188,7 +198,7 @@ export function ProblemClock({ problemKey }: { problemKey: string }) {
                 setDurationError(false);
               }}
             >
-              {MODE_LABELS[choice]}
+              <ClockModeIcon mode={choice} />
             </button>
           ))}
         </div>

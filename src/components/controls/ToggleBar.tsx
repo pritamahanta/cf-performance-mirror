@@ -4,6 +4,8 @@ import { createPortal } from 'react-dom';
 
 import type { ExtensionSettings } from '../../types/settings';
 import type { Theme } from '../../domain/theme';
+import { useProblemClockVisibility } from '../../hooks/useProblemClockVisibility';
+import { ClockModeIcon } from '../ClockModeIcon';
 
 interface Props {
   settings: ExtensionSettings;
@@ -15,7 +17,8 @@ interface Props {
 
 type ToggleKey =
   | 'friendsVisible'
-  | 'friendSubmissionsVisible';
+  | 'friendSubmissionsVisible'
+  | 'problemClock';
 
 function Icon({ children }: { children: ReactNode }) {
   return (
@@ -180,16 +183,22 @@ const TOGGLES: Array<{
     label: 'Submissions',
     noun: 'the Friends submissions box on problem pages (which friends submitted that problem)',
   },
+  {
+    key: 'problemClock',
+    label: 'Problem clock',
+    noun: 'the timer and stopwatch in the problem header',
+  },
 ];
 
 /*
  * The profile card's one row. Left: Timings and Problems, which open
  * their own box over the page (each carrying the Div /
- * time-or-contest / total-or-rated filters). Right: the two sidebar
- * boxes (Friends, Submissions) as quiet switches - a dot that is lit
- * while the box is on.
+ * time-or-contest / total-or-rated filters). The switches on the right
+ * control the optional page widgets.
  */
 export function ToggleBar({ settings, theme, onChange, onOpen }: Props) {
+  const [clockVisible, setClockVisible] = useProblemClockVisibility();
+
   return (
     <div
       className="cfpm-toggle-bar"
@@ -226,7 +235,7 @@ export function ToggleBar({ settings, theme, onChange, onOpen }: Props) {
       <div
         style={{ display: 'flex', alignItems: 'center', gap: 6 }}
         role="group"
-        aria-label="Sidebar boxes"
+        aria-label="Page widgets"
       >
         <span
           style={{
@@ -236,11 +245,12 @@ export function ToggleBar({ settings, theme, onChange, onOpen }: Props) {
             whiteSpace: 'nowrap',
           }}
         >
-          Sidebar
+          Widgets
         </span>
 
         {TOGGLES.map(({ key, label, noun }) => {
-          const on = settings[key];
+          const clockToggle = key === 'problemClock';
+          const on = clockToggle ? clockVisible : settings[key];
 
           return (
             <TipButton
@@ -256,9 +266,8 @@ export function ToggleBar({ settings, theme, onChange, onOpen }: Props) {
                 border: `1px solid ${theme.btnBorder}`,
               }}
               onClick={() => {
-                const patch: Partial<ExtensionSettings> = {};
-                patch[key] = !on;
-                onChange(patch);
+                if (clockToggle) setClockVisible(!on);
+                else onChange({ [key]: !on });
               }}
             >
               <span
@@ -273,7 +282,7 @@ export function ToggleBar({ settings, theme, onChange, onOpen }: Props) {
                   border: `1.5px solid ${on ? '#27ae60' : theme.muted}`,
                 }}
               />
-              <span>{label}</span>
+              {clockToggle ? <ClockModeIcon mode="timer" /> : <span>{label}</span>}
             </TipButton>
           );
         })}

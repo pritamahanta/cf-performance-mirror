@@ -1,6 +1,26 @@
 import { isProblemClockState } from '../domain/problemClock';
 import type { ProblemClockState } from '../domain/problemClock';
 
+export const PROBLEM_CLOCK_VISIBILITY_KEY = 'cfpm_problem_clock_visible';
+export const PROBLEM_CLOCK_VISIBILITY_CHANGED = 'cfpm:clock-visibility-changed';
+
+export function loadProblemClockVisibility(): boolean {
+  try {
+    return localStorage.getItem(PROBLEM_CLOCK_VISIBILITY_KEY) !== 'false';
+  } catch {
+    return true;
+  }
+}
+
+export function saveProblemClockVisibility(visible: boolean): void {
+  try {
+    localStorage.setItem(PROBLEM_CLOCK_VISIBILITY_KEY, String(visible));
+    window.dispatchEvent(new Event(PROBLEM_CLOCK_VISIBILITY_CHANGED));
+  } catch {
+    /* The change can still be reflected on the current page. */
+  }
+}
+
 export function problemClockStorageKey(problemKey: string): string {
   return `cfpm_problem_clock_v1:${problemKey}`;
 }
