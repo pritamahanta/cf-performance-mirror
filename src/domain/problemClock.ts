@@ -72,10 +72,11 @@ export function isProblemClockState(value: unknown): value is ProblemClockState 
 }
 
 export function parseTimerDuration(input: string): number | null {
-  const match = /^(\d{1,3})(?::([0-5]?\d))?$/.exec(input.trim());
+  const match = /^(\d+)(?::(\d+))?$/.exec(input.trim());
   if (!match) return null;
-  const seconds = Number(match[1]) * 60 + Number(match[2] ?? 0);
-  return isDuration(seconds) ? seconds : null;
+  const seconds = Number(match[2] ?? 0);
+  const duration = Number(match[1]) * 60 + seconds;
+  return seconds < 60 && isDuration(duration) ? duration : null;
 }
 
 export function formatClockTime(seconds: number): string {

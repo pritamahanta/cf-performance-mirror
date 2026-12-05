@@ -27,10 +27,13 @@ test('contest and problemset links use one clock for the same problem', () => {
 
 test('duration accepts minutes or min:sec and rejects zero or invalid seconds', () => {
   assert.equal(parseTimerDuration('25'), 1500);
+  assert.equal(parseTimerDuration('00025'), 1500);
   assert.equal(parseTimerDuration('0:05'), 5);
+  assert.equal(parseTimerDuration('00:010'), 10);
+  assert.equal(parseTimerDuration('000999:0059'), 59999);
   assert.equal(parseTimerDuration('999:59'), 59999);
   assert.equal(formatClockTime(5), '00:05');
-  for (const input of ['', '0', '0:00', '-1', '2:60', '1000:00', '25.5', '2:99']) {
+  for (const input of ['', '0', '0:00', '00:000', '-1', '2:60', '2:060', '1000:00', '25.5', '2:99']) {
     assert.equal(parseTimerDuration(input), null, input);
   }
 });

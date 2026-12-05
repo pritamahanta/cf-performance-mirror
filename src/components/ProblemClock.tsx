@@ -230,7 +230,6 @@ function ProblemClockToolbar({ problemKey }: { problemKey: string }) {
               id="cfpm-clock-duration"
               type="text"
               value={durationDraft ?? formatClockTime(clock.durationSeconds)}
-              maxLength={6}
               autoComplete="off"
               aria-invalid={durationError}
               aria-describedby={durationError ? 'cfpm-clock-error' : undefined}
