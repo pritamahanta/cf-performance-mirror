@@ -112,8 +112,9 @@ npm run build
 npm test
 ```
 
-The production bundle is emitted to `dist/content.js`.
-
 ### Build
 
-`npm run build` creates a loadable extension package in `dist/` containing the generated React content script (`content.js`), the background worker (`background.js`, copied from `public/`), the manifest, and the icons.
+- **Chrome** uses `npm run build`. Load `dist/` as an unpacked extension.
+- **Firefox** uses `npm run build:firefox`. Open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on**, and select `dist-firefox/manifest.json`.
+
+Both packages contain the generated content script, `background.js`, the browser's manifest, and the icons.

@@ -5,7 +5,8 @@
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
     "test": "tsx --test \"tests/*.test.ts\"",
-    "build": "vite build && node scripts/package-extension.mjs"
+    "build": "vite build && node scripts/package-extension.mjs",
+    "build:firefox": "vite build --outDir dist-firefox && node scripts/package-extension.mjs firefox"
   },
   "repository": {
     "type": "git",

@@ -682,25 +682,19 @@ type ExtensionRuntime = {
 
 function getExtensionRuntime():
   ExtensionRuntime {
-  const chromeObject =
-    (
-      globalThis as typeof globalThis & {
-        chrome?: {
-          runtime?: ExtensionRuntime;
-        };
-      }
-    ).chrome;
+  const extensionGlobal = globalThis as typeof globalThis & {
+    browser?: { runtime?: ExtensionRuntime };
+    chrome?: { runtime?: ExtensionRuntime };
+  };
+  const runtime = extensionGlobal.browser?.runtime ?? extensionGlobal.chrome?.runtime;
 
-  if (
-    !chromeObject?.runtime
-      ?.sendMessage
-  ) {
+  if (!runtime?.sendMessage) {
     throw new Error(
       'CF Performance Mirror background service is unavailable.',
     );
   }
 
-  return chromeObject.runtime;
+  return runtime;
 }
 
 interface UserInfoResponse {

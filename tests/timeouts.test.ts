@@ -6,11 +6,13 @@ import { fetchOnlineFriends, fetchUsersInfo } from '../src/services/codeforcesAp
 const realFetch = globalThis.fetch;
 const realDomParser = (globalThis as { DOMParser?: unknown }).DOMParser;
 const realChrome = (globalThis as { chrome?: unknown }).chrome;
+const realBrowser = (globalThis as { browser?: unknown }).browser;
 
 afterEach(() => {
   globalThis.fetch = realFetch;
   (globalThis as { DOMParser?: unknown }).DOMParser = realDomParser;
   (globalThis as { chrome?: unknown }).chrome = realChrome;
+  (globalThis as { browser?: unknown }).browser = realBrowser;
 });
 
 /* A fetch that, like the real one, fails with AbortError when its signal aborts. */
@@ -122,4 +124,20 @@ test('user.info: normal answers still work, several chunks included', async () =
 
   (globalThis as { chrome?: unknown }).chrome = { runtime: { sendMessage: async () => ({ ok: false, error: 'FAILED' }) } };
   await assert.rejects(fetchUsersInfo(['a'], undefined, 10_000), /FAILED/);
+});
+
+test('user.info: Firefox uses the promise-based browser runtime', async () => {
+  (globalThis as { browser?: unknown }).browser = {
+    runtime: {
+      sendMessage: async ({ handles }: { handles: string[] }) => ({
+        ok: true,
+        data: handles.map(handle => ({ handle })),
+      }),
+    },
+  };
+  (globalThis as { chrome?: unknown }).chrome = {
+    runtime: { sendMessage: () => { throw new Error('Callback API called'); } },
+  };
+
+  assert.deepEqual(await fetchUsersInfo(['alice']), [{ handle: 'alice' }]);
 });
