@@ -83,6 +83,13 @@ export function formatClockTime(seconds: number): string {
   return `${String(minutes).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
+export function problemClockDeadline(state: ProblemClockState): number | null {
+  const { startedAt, elapsedMs } = state.timer;
+  return state.mode === 'timer' && startedAt !== null
+    ? startedAt + state.durationSeconds * 1000 - elapsedMs
+    : null;
+}
+
 export function problemClockReading(state: ProblemClockState, now: number) {
   const track = state[state.mode];
   const limit = state.mode === 'timer' ? state.durationSeconds * 1000 : Infinity;

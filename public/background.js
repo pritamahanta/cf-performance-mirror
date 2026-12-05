@@ -1,3 +1,5 @@
+if (typeof importScripts === 'function') importScripts('timer-alerts.js');
+
 const API_BASE = 'https://codeforces.com/api';
 
 /* Shorter than the page-side wait for this reply (20s), so the real error arrives first. */

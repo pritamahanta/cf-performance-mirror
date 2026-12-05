@@ -22,6 +22,8 @@ The extension also caches the public contest list in `localStorage` for 15
 minutes and stores a timestamp there to coordinate API requests across tabs.
 The problem clock saves the selected mode, duration, and progress for each
 problem in the browser's `localStorage`.
+Countdown alerts save the problem key and deadline in the extension's own
+browser storage. The notification and chime run locally.
 
 ## Online Friends panel (on by default, can be turned off)
 

@@ -4,12 +4,14 @@ import {
   createProblemClock,
   formatClockTime,
   parseTimerDuration,
+  problemClockDeadline,
   problemClockReading,
   updateProblemClock,
 } from '../domain/problemClock';
 import type { ProblemClockAction } from '../domain/problemClock';
 import { useProblemClockVisibility } from '../hooks/useProblemClockVisibility';
 import { useTheme } from '../hooks/useTheme';
+import { syncProblemClockAlert } from '../services/problemClockAlert';
 import { loadProblemClock, problemClockStorageKey, saveProblemClock } from '../services/problemClockStore';
 import { ClockModeIcon } from './ClockModeIcon';
 
@@ -74,6 +76,20 @@ function ProblemClockToolbar({ problemKey }: { problemKey: string }) {
   }, [storageKey]);
 
   useEffect(() => {
+    const restore = async () => {
+      const saved = loadProblemClock(storageKey);
+      const deadline = saved ? problemClockDeadline(saved) : null;
+      if (deadline !== null && deadline > Date.now()) {
+        await syncProblemClockAlert(problemKey, deadline);
+      }
+    };
+
+    const locks = navigator.locks;
+    if (locks) void locks.request(storageKey, restore).catch(restore);
+    else void restore();
+  }, [problemKey, storageKey]);
+
+  useEffect(() => {
     if (!reading.running) return;
 
     let interval: number | undefined;
@@ -93,7 +109,7 @@ function ProblemClockToolbar({ problemKey }: { problemKey: string }) {
   }, [reading.running]);
 
   const dispatch = (action: ProblemClockAction) => {
-    const apply = () => {
+    const apply = async () => {
       const persisted = storageWritable.current ? loadProblemClock(storageKey) : null;
       const previous = persisted ?? clockRef.current;
       const changedAt = Date.now();
@@ -102,11 +118,16 @@ function ProblemClockToolbar({ problemKey }: { problemKey: string }) {
       clockRef.current = next;
       setClock(next);
       setNow(changedAt);
+
+      const deadline = problemClockDeadline(next);
+      if (deadline !== problemClockDeadline(previous)) {
+        await syncProblemClockAlert(problemKey, deadline);
+      }
     };
 
     const locks = navigator.locks;
     if (locks) void locks.request(storageKey, apply).catch(apply);
-    else apply();
+    else void apply();
   };
 
   const setDuration = (event: FormEvent) => {

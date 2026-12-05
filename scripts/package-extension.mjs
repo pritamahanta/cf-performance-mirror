@@ -18,7 +18,8 @@ const outputManifest = path.join(dist, 'manifest.json');
 
 if (isFirefox) {
   const manifest = JSON.parse(await readFile(sourceManifest, 'utf8'));
-  manifest.background = { scripts: [manifest.background.service_worker] };
+  manifest.background = { scripts: [manifest.background.service_worker, 'timer-alerts.js'] };
+  manifest.permissions = manifest.permissions.filter(permission => permission !== 'offscreen');
   manifest.browser_specific_settings = {
     gecko: {
       id: 'cfmirror@perxeusss',
