@@ -62,6 +62,7 @@ export type ResolvedTimeline = string | TimelineCustom | TimelineContests | Time
 export interface ModeData {
   categoryIndexTimes: Record<Category, Record<string, number[]>>;
   categoryIndexAttempts: Record<Category, Record<string, number>>;
+  categoryIndexJudgedAttempts: Record<Category, Record<string, number>>;
   categoryIndexSolved: Record<Category, Record<string, number>>;
   categoryIndexWrongIds: Record<Category, Record<string, number[]>>;
   categoryIndexAcIds: Record<Category, Record<string, number[]>>;

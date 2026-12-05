@@ -187,6 +187,7 @@ export class PerformanceEngine {
 
     const categoryIndexTimes = {} as ModeData['categoryIndexTimes'];
     const categoryIndexAttempts = {} as ModeData['categoryIndexAttempts'];
+    const categoryIndexJudgedAttempts = {} as ModeData['categoryIndexJudgedAttempts'];
     const categoryIndexSolved = {} as ModeData['categoryIndexSolved'];
     const categoryContestCount = {} as ModeData['categoryContestCount'];
     const categoryIndexWrongIds = {} as ModeData['categoryIndexWrongIds'];
@@ -194,6 +195,7 @@ export class PerformanceEngine {
     CATEGORIES.forEach(category => {
       categoryIndexTimes[category] = {};
       categoryIndexAttempts[category] = {};
+      categoryIndexJudgedAttempts[category] = {};
       categoryIndexSolved[category] = {};
       categoryContestCount[category] = 0;
       categoryIndexWrongIds[category] = {};
@@ -204,7 +206,11 @@ export class PerformanceEngine {
     const unofficialForTable = new Set<number>();
     participated.forEach(id => { if (!this.ratedContestSet.has(id)) unofficialForTable.add(id); });
 
-    const firstACSet = new Set<string>();
+    const firstAcceptedByProblem = new Map<string, {
+      category: Category;
+      contest: CodeforcesContest;
+      submission: CodeforcesSubmission;
+    }>();
     filteredSubmissions.forEach(submission => {
       if (!submission.problem || typeof submission.problem.contestId !== 'number') return;
       const contestId = submission.problem.contestId;
@@ -225,21 +231,34 @@ export class PerformanceEngine {
       categoryIndexAttempts[categoryKey][index] = (categoryIndexAttempts[categoryKey][index] || 0) + 1;
       categoryIndexTimes[categoryKey][index] = categoryIndexTimes[categoryKey][index] || [];
 
-      if (submission.verdict !== 'OK') {
+      const verdict = submission.verdict;
+      if (!verdict || verdict === 'TESTING' || verdict === 'SUBMITTED' || verdict === 'SKIPPED') return;
+
+      const judgedAttempts = categoryIndexJudgedAttempts[categoryKey];
+      judgedAttempts[index] = (judgedAttempts[index] || 0) + 1;
+
+      if (verdict !== 'OK') {
         if (!categoryIndexWrongIds[categoryKey][index]) categoryIndexWrongIds[categoryKey][index] = [];
         categoryIndexWrongIds[categoryKey][index].push(submission.id);
+        return;
       }
 
-      if (submission.verdict !== 'OK') return;
-      if (firstACSet.has(pid)) return;
-      firstACSet.add(pid);
-      categoryIndexSolved[categoryKey][index] = (categoryIndexSolved[categoryKey][index] || 0) + 1;
-      if (!categoryIndexAcIds[categoryKey][index]) categoryIndexAcIds[categoryKey][index] = [];
-      categoryIndexAcIds[categoryKey][index].push(submission.id);
+      const first = firstAcceptedByProblem.get(pid)?.submission;
+      if (!first || submittedAt < first.creationTimeSeconds ||
+          (submittedAt === first.creationTimeSeconds && submission.id < first.id)) {
+        firstAcceptedByProblem.set(pid, { category: categoryKey, contest, submission });
+      }
+    });
 
-      const timeMin = (submittedAt - start) / 60;
+    firstAcceptedByProblem.forEach(({ category, contest, submission }) => {
+      const { index } = submission.problem;
+      categoryIndexSolved[category][index] = (categoryIndexSolved[category][index] || 0) + 1;
+      if (!categoryIndexAcIds[category][index]) categoryIndexAcIds[category][index] = [];
+      categoryIndexAcIds[category][index].push(submission.id);
+
+      const timeMin = (submission.creationTimeSeconds - contest.startTimeSeconds) / 60;
       const maxAllowed = Math.max(1, Math.round(contest.durationSeconds / 60));
-      if (timeMin >= 0 && timeMin <= maxAllowed) categoryIndexTimes[categoryKey][index].push(timeMin);
+      if (timeMin >= 0 && timeMin <= maxAllowed) categoryIndexTimes[category][index].push(timeMin);
     });
 
     /* Whether a submission was made while its contest was running (by its time). */
@@ -409,6 +428,7 @@ export class PerformanceEngine {
     return {
       categoryIndexTimes,
       categoryIndexAttempts,
+      categoryIndexJudgedAttempts,
       categoryIndexSolved,
       categoryIndexWrongIds,
       categoryIndexAcIds,

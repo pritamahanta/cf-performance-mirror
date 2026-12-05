@@ -23,6 +23,7 @@ export interface TableModel {
 export function buildTableModel(modeData: ModeData, category: Category): TableModel {
   const times = modeData.categoryIndexTimes[category] || {};
   const attempts = modeData.categoryIndexAttempts[category] || {};
+  const judgedAttempts = modeData.categoryIndexJudgedAttempts[category] || {};
   const solved = modeData.categoryIndexSolved[category] || {};
   const wrongIds = modeData.categoryIndexWrongIds[category] || {};
   const acIds = modeData.categoryIndexAcIds[category] || {};
@@ -34,15 +35,17 @@ export function buildTableModel(modeData: ModeData, category: Category): TableMo
       const arr = times[index] || [];
       const att = attempts[index] || 0;
       const sol = solved[index] || 0;
+      const judged = judgedAttempts[index] || 0;
+      const failures = wrongIds[index] || [];
       return {
         index,
         averageTime: arr.length ? Math.round((arr.reduce((a, b) => a + b, 0) / arr.length) * 10) / 10 : null,
         medianTime: median(arr) === null ? null : Math.round((median(arr) as number) * 10) / 10,
         solved: sol,
         attempts: att,
-        failurePercent: att > 0 ? Math.round(((att - sol) / att) * 100) : null,
+        failurePercent: judged > 0 ? Math.round((failures.length / judged) * 100) : null,
         acIds: acIds[index] || [],
-        wrongIds: wrongIds[index] || [],
+        wrongIds: failures,
       };
     }),
   };
