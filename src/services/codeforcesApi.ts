@@ -249,25 +249,47 @@ export async function fetchUserRating(
   return data.result ?? [];
 }
 
+const USER_SUBMISSIONS_PAGE_SIZE = 10_000;
+
 export async function fetchUserSubmissions(
   handle: string,
 ): Promise<
   CodeforcesSubmission[]
 > {
-  const data =
-    await get<CodeforcesSubmission[]>(
-      `/user.status?handle=${encodeURIComponent(handle)}&count=10000`,
+  const encodedHandle = encodeURIComponent(handle);
+  const submissions: CodeforcesSubmission[] = [];
+  const seenIds = new Set<number>();
+
+  for (let from = 1; ; ) {
+    const data = await get<CodeforcesSubmission[]>(
+      `/user.status?handle=${encodedHandle}&from=${from}&count=${USER_SUBMISSIONS_PAGE_SIZE}`,
     );
 
-  if (data.status !== 'OK') {
-    throw new UserFacingError(
-      friendlyApiMessage(
-        data.comment,
-      ),
-    );
+    if (data.status !== 'OK') {
+      throw new UserFacingError(friendlyApiMessage(data.comment));
+    }
+
+    const page = data.result;
+    if (!Array.isArray(page)) {
+      throw new UserFacingError(MESSAGE_UNREADABLE);
+    }
+
+    /* New submissions can shift the offsets and make adjacent pages overlap. */
+    const previousCount = submissions.length;
+    for (const submission of page) {
+      if (seenIds.has(submission.id)) continue;
+      seenIds.add(submission.id);
+      submissions.push(submission);
+    }
+
+    if (page.length < USER_SUBMISSIONS_PAGE_SIZE) return submissions;
+
+    if (submissions.length === previousCount) {
+      throw new UserFacingError('Could not load the complete submission history from Codeforces. Please try again.');
+    }
+
+    from += page.length;
   }
-
-  return data.result ?? [];
 }
 
 export async function fetchUserDataset(
