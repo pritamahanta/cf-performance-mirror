@@ -56,6 +56,10 @@ chrome.runtime.onMessage.addListener(
         let data;
 
         try {
+          if (!Number.isFinite(message.startBefore) || Date.now() > message.startBefore) {
+            throw new Error('The Codeforces request expired before it could start.');
+          }
+
           const response =
             await fetch(
               `${API_BASE}/user.info?handles=${params}`,

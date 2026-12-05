@@ -26,6 +26,8 @@ import {
 
 import { parseSolvedCounts } from '../domain/solvedCounts';
 import { withDeadline } from './deadline';
+import { contestListLanguage, loadContestList } from './contestListCache';
+import { queueCodeforcesRequest, WORKER_REPLY_TIMEOUT_MS } from './codeforcesRequestQueue';
 import { getLoggedInHandle } from './onlineStore';
 
 const API_BASE =
@@ -93,11 +95,15 @@ const API_TIMEOUT_MS =
 
 async function fetchApiJson<T>(
   path: string,
+  signal?: AbortSignal,
+  cache?: RequestCache,
 ): Promise<
   CodeforcesApiResponse<T>
 > {
-  const limit =
-    new AbortController();
+  signal?.throwIfAborted();
+  const limit = new AbortController();
+  const onAbort = () => limit.abort(signal?.reason);
+  signal?.addEventListener('abort', onAbort, { once: true });
 
   const timer =
     setTimeout(
@@ -111,13 +117,14 @@ async function fetchApiJson<T>(
       await fetch(
         `${API_BASE}${path}`,
         {
-          signal:
-            limit.signal,
+          signal: limit.signal,
+          cache,
         },
       );
 
     return (await response.json()) as CodeforcesApiResponse<T>;
   } catch (error) {
+    signal?.throwIfAborted();
     if (
       limit.signal.aborted
     ) {
@@ -137,94 +144,40 @@ async function fetchApiJson<T>(
 
     throw error;
   } finally {
-    clearTimeout(
-      timer,
-    );
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', onAbort);
   }
 }
 
-/*
- * Codeforces allows about one API call per two seconds, and the profile
- * page starts several together (contest list, submissions, rating), so a
- * call can be turned away with "Call limit exceeded". Such a call is
- * tried again after a pause, up to CALL_LIMIT_RETRIES times. Retries of
- * calls turned away together are spaced one pause apart (see
- * reserveRetryDelay) so they do not hit the limit together again.
- */
-const CALL_LIMIT_PAUSE_MS = 2_100;
+/* Retries go back through the same queue as initial requests. */
 const CALL_LIMIT_RETRIES = 2;
 
-let nextRetryAt = 0;
-
-function reserveRetryDelay(): number {
-  const now = Date.now();
-
-  const at =
-    Math.max(
-      now + CALL_LIMIT_PAUSE_MS,
-      nextRetryAt,
-    );
-
-  nextRetryAt =
-    at + CALL_LIMIT_PAUSE_MS;
-
-  return at - now;
-}
-
-async function get<T>(
-  path: string,
-): Promise<
-  CodeforcesApiResponse<T>
-> {
-  for (
-    let attempt = 0;
-    ;
-    attempt += 1
-  ) {
-    const data =
-      await fetchApiJson<T>(
-        path,
-      );
+async function get<T>(path: string): Promise<CodeforcesApiResponse<T>> {
+  for (let attempt = 0; ; attempt += 1) {
+    const data = await queueCodeforcesRequest(() => fetchApiJson<T>(path));
 
     if (
-      data.status !== 'OK' &&
-      attempt < CALL_LIMIT_RETRIES &&
-      /limit exceeded/i.test(
-        data.comment ?? '',
-      )
+      data.status === 'OK' ||
+      attempt >= CALL_LIMIT_RETRIES ||
+      !/limit exceeded/i.test(data.comment ?? '')
     ) {
-      await new Promise(
-        resolve =>
-          setTimeout(
-            resolve,
-            reserveRetryDelay(),
-          ),
-      );
-
-      continue;
+      return data;
     }
-
-    return data;
   }
 }
 
-export async function fetchContests(): Promise<
-  CodeforcesContest[]
-> {
-  const data =
-    await get<CodeforcesContest[]>(
-      '/contest.list',
-    );
+export function fetchContests(): Promise<CodeforcesContest[]> {
+  const language = contestListLanguage();
+  return loadContestList(language, async () => {
+    const path = language ? `/contest.list?lang=${language}` : '/contest.list';
+    const data = await get<CodeforcesContest[]>(path);
 
-  if (data.status !== 'OK') {
-    throw new UserFacingError(
-      friendlyApiMessage(
-        data.comment,
-      ),
-    );
-  }
+    if (data.status !== 'OK') {
+      throw new UserFacingError(friendlyApiMessage(data.comment));
+    }
 
-  return data.result ?? [];
+    return data.result ?? [];
+  });
 }
 
 /*
@@ -338,77 +291,17 @@ export async function fetchUserDataset(
 }
 
 /*
- * One request per online friend is made when a problem
- * page is opened (see useFriendProblemSubmissions), so
- * these calls go through a serial, rate-aware queue
- * instead of firing in parallel: Codeforces documents a
- * limit of one API request per two seconds.
- *
- * A non-2xx reply can still carry the API's own JSON
- * error ("Call limit exceeded"), so the body is parsed
- * before the HTTP status is judged.
+ * Keep bulk friend lookups in a local serial queue so a whole friends list
+ * cannot claim all the shared slots ahead of another tab's profile requests.
  */
-const pacedApi =
-  createPacedApiClient({
-    /*
-     * Start at the documented pace (one call per two
-     * seconds) instead of probing with shorter gaps,
-     * which exceeded the documented limit. user.info
-     * calls from the background worker share the same
-     * quota.
-     */
-    fastGapMs: 2_100,
-    slowGapMs: 2_100,
-    fetchJson: async (
-      path,
-      signal,
-    ) => {
-      const response =
-        await fetch(
-          `${API_BASE}${path}`,
-          {
-            cache: 'no-store',
-            signal,
-          },
-        );
-
-      let body: unknown =
-        null;
-
-      try {
-        body =
-          await response.json();
-      } catch {
-        body = null;
-      }
-
-      /*
-       * Aborted while the body was still downloading:
-       * report that, not a misleading "HTTP <status>".
-       */
-      if (signal?.aborted) {
-        throw (
-          signal.reason ??
-          new Error(
-            'Request aborted',
-          )
-        );
-      }
-
-      if (
-        body &&
-        typeof body ===
-          'object' &&
-        'status' in body
-      ) {
-        return body;
-      }
-
-      throw new Error(
-        `Codeforces API HTTP ${response.status}`,
-      );
-    },
-  });
+const pacedApi = createPacedApiClient({
+  fastGapMs: 0,
+  slowGapMs: 0,
+  fetchJson: (path, signal) => queueCodeforcesRequest(
+    () => fetchApiJson(path, signal, 'no-store'),
+    signal,
+  ),
+});
 
 /*
  * Every submission `handle` made in one contest,
@@ -824,10 +717,9 @@ const USER_INFO_CHUNK_SIZE =
   100;
 
 /*
- * user.info through the same serial, paced queue as contest.status
- * (never overlapping with it), for callers that already queue their
- * other API calls there. Unlike fetchUsersInfo this goes straight to
- * the API from the page.
+ * Queue friend ratings alongside contest.status. These requests go straight
+ * to the API from the page, while Online Friends uses the background worker.
+ * Both use the same request slots.
  *
  * Codeforces rejects the whole call if any handle in it does not
  * exist, so a failure here means "no ratings for this chunk", not
@@ -861,103 +753,41 @@ export async function fetchUsersInfoPaced(
   return result;
 }
 
-/* Slightly above the documented 2s between API calls. */
-const USER_INFO_CHUNK_GAP_MS =
-  2_100;
-
-/*
- * Longest the extension waits for one user.info chunk. The background
- * worker gives up on its own request a little sooner (see
- * public/background.js), so this is the backstop for a worker that
- * never answers at all.
- */
-const USER_INFO_TIMEOUT_MS =
-  20_000;
-
 export async function fetchUsersInfo(
   handles: string[],
   signal?: AbortSignal,
-  timeoutMs = USER_INFO_TIMEOUT_MS,
-): Promise<
-  CodeforcesUser[]
-> {
-  if (handles.length === 0) {
-    return [];
-  }
+  timeoutMs = WORKER_REPLY_TIMEOUT_MS,
+): Promise<CodeforcesUser[]> {
+  if (handles.length === 0) return [];
 
-  const runtime =
-    getExtensionRuntime();
+  const runtime = getExtensionRuntime();
+  const results: CodeforcesUser[] = [];
+  const workerStartWindowMs = timeoutMs > 0
+    ? Math.min(timeoutMs, WORKER_REPLY_TIMEOUT_MS)
+    : WORKER_REPLY_TIMEOUT_MS;
 
-  const chunks: string[][] =
-    [];
-
-  for (
-    let i = 0;
-    i < handles.length;
-    i += USER_INFO_CHUNK_SIZE
-  ) {
-    chunks.push(
-      handles.slice(
-        i,
-        i +
-          USER_INFO_CHUNK_SIZE,
-      ),
-    );
-  }
-
-  /*
-   * One chunk at a time: parallel chunks would be an
-   * unpaced burst against the documented limit of one
-   * API call per two seconds, and a single rejected
-   * chunk would discard all the others.
-   */
-  const results: CodeforcesUser[] =
-    [];
-
-  for (
-    let index = 0;
-    index < chunks.length;
-    index += 1
-  ) {
-    if (index > 0) {
-      await new Promise(
-        resolve =>
-          setTimeout(
-            resolve,
-            USER_INFO_CHUNK_GAP_MS,
-          ),
-      );
-    }
-
-    if (signal?.aborted) {
-      throw new Error('Aborted.');
-    }
-
-    const response =
-      (await withDeadline(
-        runtime.sendMessage(
-          {
-            type:
-              'CFPM_FETCH_USER_INFO',
-            handles:
-              chunks[index],
-          },
-        ),
+  for (let i = 0; i < handles.length; i += USER_INFO_CHUNK_SIZE) {
+    const chunk = handles.slice(i, i + USER_INFO_CHUNK_SIZE);
+    const response = await queueCodeforcesRequest(
+      async startBefore => (await withDeadline(
+        runtime.sendMessage({
+          type: 'CFPM_FETCH_USER_INFO',
+          handles: chunk,
+          startBefore,
+        }),
         timeoutMs,
-        signal,
+        undefined,
         'Codeforces user.info',
-      )) as UserInfoResponse;
+      )) as UserInfoResponse,
+      signal,
+      workerStartWindowMs,
+    );
 
     if (!response?.ok) {
-      throw new Error(
-        response?.error ||
-          'Could not fetch Codeforces user information.',
-      );
+      throw new Error(response?.error || 'Could not fetch Codeforces user information.');
     }
 
-    results.push(
-      ...(response.data ?? []),
-    );
+    results.push(...(response.data ?? []));
   }
 
   return results;

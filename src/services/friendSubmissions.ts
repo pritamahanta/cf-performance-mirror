@@ -33,9 +33,8 @@ const inflight = new Map<
  * though, opening several problem pages of the same contest at once
  * (e.g. A, B and C in three tabs) still has each tab miss the cache at
  * the same moment and queue its own API call for the same friend - as
- * many duplicate requests as there are tabs open, each paced to the
- * same per-tab rate, so the combined rate against Codeforces scales
- * with tab count.
+ * many duplicate requests as there are tabs open, consuming the shared
+ * Codeforces API slots even though each tab needs the same result.
  *
  * `navigator.locks` (the Web Locks API) is already used for this exact
  * purpose elsewhere in the extension - see createBrowserPersistence's

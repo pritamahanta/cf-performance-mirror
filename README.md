@@ -13,7 +13,7 @@ Analyse your Codeforces profile — solve times, WA% by topic and problem, divis
 Analyze overall performance, solve time, failure rates, rating changes, and errors by division and time range. Track your Codeforces performance with clear insights into solve times, failure rates, rating changes, and problem-level errors, broken down by division and time range. Filter by contest type and focus on selected topics or rating ranges to quickly spot weak areas and improve efficiently, all directly on your profile page.
 
 ## How it works
-The performance panel runs entirely client-side on `codeforces.com/profile/<handle>`. It fetches from public Codeforces APIs (`user.status`, `contest.list`, `user.rating`, and, for the Problems box's *Solved by* column, `problemset.problems`). No login needed, no server, no tracking. The solved-by counts are kept in `localStorage` and fetched again when the stored copy is older than 24 hours.
+The performance panel runs entirely client-side on `codeforces.com/profile/<handle>`. It fetches from public Codeforces APIs (`user.status`, `contest.list`, `user.rating`, and, for the Problems box's *Solved by* column, `problemset.problems`). No login needed, no server, no tracking. The public contest list is cached in `localStorage` for 15 minutes. Solved-by counts are cached there for 24 hours.
 
 The Online Friends panel is a separate feature, **on by default**, that shows which of your Codeforces friends are online. It needs you to be logged in to Codeforces, and the Friends button in the profile page's controls turns it off. See [Online Friends: what it does and its limits](#online-friends-what-it-does-and-its-limits) below and `PRIVACY_POLICY.md`.
 
@@ -44,7 +44,7 @@ The Friends submissions box is a second, separate feature, **on by default**, th
 **When it runs and how fast**
 - Only while the panel is turned on and open. Hiding the Codeforces tab cancels the running profile checks and stops new lookups until the tab is visible again.
 - Profile checks: at most 3 at a time, then at most 2 per second after an initial burst of 20. The burst allowance is per page load.
-- Each kind of API call (`user.info` for the scan, `user.info` for ratings of online friends) is paced separately at roughly one every 2.1 seconds; Codeforces documents a limit of one API request per two seconds. Because the pacing is separate, these calls can overlap.
+- The extension spaces Codeforces API requests at least 2.1 seconds apart across features. Tabs share this pacing when Web Locks and site storage are available. Otherwise, each tab paces its own requests.
 - Where the browser supports Web Locks, only one tab per account scans at a time.
 
 **What the list means**
@@ -63,7 +63,7 @@ Independent of Online Friends: it lists friends whether or not they are online.
 - The `user.info` API, one request per up to 100 friends, to colour handles by rating. If it fails, the handles are shown uncoloured.
 - Codeforces' own friends-only status page of the problem you are viewing (`/problemset/status/<contest>/problem/<letter>?friends=on`), once, using your login. It shows which friends have submitted the problem, so only those friends are looked up below; if the page is unavailable or may be incomplete, every friend is looked up instead.
 - The `contest.status` API, once per friend who has submitted the problem (every friend when the page above cannot be used), for the contest of the problem you are viewing.
-- These API requests go through one queue and are spaced at about one every 2.1 seconds (Codeforces documents a limit of one API request per two seconds), so they never overlap each other. The rating requests go first. Checking N friends therefore takes about N × 2.1 seconds the first time (103 friends: about 3.6 minutes); friends appear in the list as their results arrive.
+- These API requests share the same pacing as the profile panel and Online Friends. The rating requests go first. Checking 103 friends takes at least about 3.6 minutes on a cold cache. Friends appear in the list as their results arrive.
 
 **What it shows**
 - Only friends with at least one submission on this problem, as rows like Online Friends: a coloured dot (green = solved, red = not solved), the friend's handle, and the number of their submissions on this problem. Solved friends come first, earliest solve first. The list has a fixed maximum height and scrolls.
