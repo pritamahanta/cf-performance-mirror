@@ -25,16 +25,17 @@ test('contest and problemset links use one clock for the same problem', () => {
   assert.equal(problemClockKey('/profile/handle'), null);
 });
 
-test('duration accepts minutes or min:sec and rejects zero or invalid seconds', () => {
-  assert.equal(parseTimerDuration('25'), 1500);
-  assert.equal(parseTimerDuration('00025'), 1500);
-  assert.equal(parseTimerDuration('0:05'), 5);
-  assert.equal(parseTimerDuration('00:010'), 10);
-  assert.equal(parseTimerDuration('000999:0059'), 59999);
-  assert.equal(parseTimerDuration('999:59'), 59999);
+test('duration accepts hours and minutes and rejects invalid or empty durations', () => {
+  assert.equal(parseTimerDuration('', '25'), 1500);
+  assert.equal(parseTimerDuration('00', '05'), 300);
+  assert.equal(parseTimerDuration('01', ''), 3600);
+  assert.equal(parseTimerDuration('12', '34'), 45240);
+  assert.equal(parseTimerDuration('99', '59'), 359940);
   assert.equal(formatClockTime(5), '00:05');
-  for (const input of ['', '0', '0:00', '00:000', '-1', '2:60', '2:060', '1000:00', '25.5', '2:99']) {
-    assert.equal(parseTimerDuration(input), null, input);
+  assert.equal(formatClockTime(45240, true), '12:34:00');
+  assert.equal(formatClockTime(3599, true), '00:59:59');
+  for (const [hours, minutes] of [['', ''], ['00', '0'], ['-1', '0'], ['2', '60'], ['2', '123'], ['100', '00'], ['1', '2.5']]) {
+    assert.equal(parseTimerDuration(hours, minutes), null, `${hours}:${minutes}`);
   }
 });
 

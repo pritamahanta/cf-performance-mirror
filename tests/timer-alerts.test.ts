@@ -16,17 +16,22 @@ type MessageListener = (
   respond: (ok: boolean) => void,
 ) => boolean;
 
-function setup({ firefox = false, failNotification = false, alarmFloor = 0 } = {}) {
+function setup({ firefox = false, failNotification = false, alarmFloor = 0, openURL = '' } = {}) {
   let now = initialTime;
   let messageListener: MessageListener | undefined;
   let alarmListener: ((alarm: { name: string }) => void) | undefined;
+  let clickListener: ((id: string) => void) | undefined;
   let startup: (() => void) | undefined;
   let nextTimeout = 0;
   const scheduled = new Map<string, number>();
-  const storage = new Map<string, number>();
+  type SavedAlarm = number | { deadline: number; url: string };
+  const storage = new Map<string, SavedAlarm>();
   const timeouts = new Map<number, { callback: () => void; at: number }>();
   const notifications: Array<{ name: string; title: string }> = [];
   const chimes: string[] = [];
+  const openedURLs: string[] = [];
+  const activatedTabs: number[] = [];
+  const focusedWindows: number[] = [];
   const offscreenURLs: string[] = [];
   const api = {
     runtime: {
@@ -49,16 +54,35 @@ function setup({ firefox = false, failNotification = false, alarmFloor = 0 } = {
         async get(name: string | null) {
           return name === null ? Object.fromEntries(storage) : { [name]: storage.get(name) };
         },
-        async set(items: Record<string, number>) {
+        async set(items: Record<string, SavedAlarm>) {
           for (const [name, value] of Object.entries(items)) storage.set(name, value);
         },
         async remove(name: string) { storage.delete(name); },
       },
     },
     notifications: {
+      onClicked: { addListener(listener: typeof clickListener) { clickListener = listener; } },
       create(name: string, options: { title: string }) {
         if (failNotification) throw Error('Desktop notifications unavailable');
         notifications.push({ name, title: options.title });
+      },
+    },
+    tabs: {
+      async query({ url }: { url: string }) {
+        return url === openURL ? [{ id: 7, windowId: 2, url }] : [];
+      },
+      async update(id: number, { active }: { active: boolean }) {
+        if (active) activatedTabs.push(id);
+        return { windowId: 2 };
+      },
+      async create({ url }: { url: string }) {
+        openedURLs.push(url);
+        return { windowId: 1 };
+      },
+    },
+    windows: {
+      async update(id: number, { focused }: { focused: boolean }) {
+        if (focused) focusedWindows.push(id);
       },
     },
     offscreen: firefox ? undefined : {
@@ -81,7 +105,11 @@ function setup({ firefox = false, failNotification = false, alarmFloor = 0 } = {
   });
 
   return {
-    scheduled, storage, notifications, chimes, offscreenURLs,
+    scheduled, storage, notifications, chimes, offscreenURLs, openedURLs, activatedTabs, focusedWindows,
+    async click(id: string) {
+      clickListener?.(id);
+      await setImmediate();
+    },
     sync(deadline: number | null, senderURL = codeforcesURL): Promise<boolean> {
       return new Promise(resolve => {
         if (!messageListener?.({ type: 'CFPM_SYNC_TIMER_ALERT', problemKey, deadline }, { url: senderURL }, resolve)) {
@@ -119,10 +147,34 @@ test('a Chrome alarm plays the offscreen chime and sends one desktop notificatio
   await browser.advance(deadline);
   await browser.alarm();
   await browser.alarm();
-  assert.deepEqual(browser.notifications, [{ name: alarmName, title: 'CFPM · Time’s up' }]);
+  assert.deepEqual(browser.notifications, [{ name: 'cfpm:timer-done:' + codeforcesURL, title: 'CFPM · Time’s up' }]);
   assert.deepEqual(browser.offscreenURLs, ['timer-alert-audio.html']);
   assert.deepEqual(browser.chimes, ['CFPM_PLAY_TIMER_CHIME']);
   assert.equal(browser.storage.has(alarmName), false);
+});
+
+test('clicking the expiry notification opens the exact problem page and focuses its window', async () => {
+  const browser = setup();
+  const deadline = initialTime + (99 * 60 + 59) * 60_000;
+  const originalURL = 'https://codeforces.com/problemset/problem/2123/A?locale=ru';
+  assert.equal(await browser.sync(deadline + 1, originalURL), false);
+  assert.equal(await browser.sync(deadline, originalURL), true);
+  await browser.advance(deadline);
+  await browser.alarm();
+  assert.deepEqual(browser.openedURLs, []);
+  await browser.click(browser.notifications[0].name);
+  assert.deepEqual(browser.openedURLs, [originalURL]);
+  assert.deepEqual(browser.focusedWindows, [1]);
+});
+
+test('clicking the expiry notification focuses an existing problem tab', async () => {
+  const browser = setup({ firefox: true, openURL: codeforcesURL });
+  await browser.sync(initialTime + 5000);
+  await browser.advance(initialTime + 5000);
+  await browser.click(browser.notifications[0].name);
+  assert.deepEqual(browser.activatedTabs, [7]);
+  assert.deepEqual(browser.focusedWindows, [2]);
+  assert.deepEqual(browser.openedURLs, []);
 });
 
 test('short countdowns alert on time despite the older Chrome alarm floor', async () => {
@@ -172,4 +224,9 @@ test('startup restores absent browser alarms and foreign pages cannot schedule o
   browser.storage.set(alarmName, deadline);
   await browser.restart();
   assert.equal(browser.scheduled.get(alarmName), deadline);
+  await browser.advance(deadline);
+  await browser.alarm();
+  assert.equal(browser.notifications[0].name, alarmName);
+  await browser.click(browser.notifications[0].name);
+  assert.deepEqual(browser.openedURLs, [codeforcesURL]);
 });

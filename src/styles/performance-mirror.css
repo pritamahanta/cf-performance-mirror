@@ -379,6 +379,8 @@
   white-space: nowrap;
 }
 
+.cfpm-clock[data-show-hours="true"] { grid-template-columns: 62px repeat(3, 20px); }
+
 .cfpm-clock-time {
   min-width: 0;
   overflow: hidden;
@@ -481,13 +483,19 @@
 
 .cfpm-clock-duration {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 4px;
+  grid-template-columns: auto auto 1fr;
+  gap: 5px;
   margin: 7px 0 0;
 }
 
-.cfpm-clock-duration label,
+.cfpm-clock-duration label { display: flex; align-items: center; gap: 3px; }
+.cfpm-clock-duration label > input {
+  width: 29px;
+  min-width: 0;
+  padding-inline: 2px;
+  font-family: ui-monospace, monospace;
+  text-align: center;
+}
 #cfpm-clock-error { grid-column: 1 / -1; }
 .cfpm-clock-duration small { color: var(--cfpm-clock-muted); font-size: inherit; }
-#cfpm-clock-duration { width: 100%; min-width: 0; font-family: ui-monospace, monospace; }
 #cfpm-clock-error { white-space: normal; }

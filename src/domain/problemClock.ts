@@ -22,7 +22,7 @@ export type ProblemClockAction =
   | { type: 'reset'; mode: ClockMode };
 
 const DEFAULT_DURATION_SECONDS = 25 * 60;
-const MAX_DURATION_SECONDS = 999 * 60 + 59;
+const MAX_DURATION_SECONDS = (99 * 60 + 59) * 60;
 
 export function problemClockKey(pathname: string): string | null {
   const problem = parseProblemPage(pathname);
@@ -71,17 +71,20 @@ export function isProblemClockState(value: unknown): value is ProblemClockState 
     (state.mode === 'timer' ? state.stopwatch : state.timer).startedAt === null;
 }
 
-export function parseTimerDuration(input: string): number | null {
-  const match = /^(\d+)(?::(\d+))?$/.exec(input.trim());
-  if (!match) return null;
-  const seconds = Number(match[2] ?? 0);
-  const duration = Number(match[1]) * 60 + seconds;
-  return seconds < 60 && isDuration(duration) ? duration : null;
+export function parseTimerDuration(hours: string, minutes: string): number | null {
+  const field = /^\d{0,2}$/;
+  if (!field.test(hours) || !field.test(minutes)) return null;
+  const minuteValue = Number(minutes);
+  const duration = (Number(hours) * 60 + minuteValue) * 60;
+  return minuteValue < 60 && isDuration(duration) ? duration : null;
 }
 
-export function formatClockTime(seconds: number): string {
+export function formatClockTime(seconds: number, showHours = false): string {
   const minutes = Math.floor(seconds / 60);
-  return `${String(minutes).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+  const minuteText = String(showHours ? minutes % 60 : minutes).padStart(2, '0');
+  const secondText = String(seconds % 60).padStart(2, '0');
+  const hourText = showHours ? `${String(Math.floor(minutes / 60)).padStart(2, '0')}:` : '';
+  return `${hourText}${minuteText}:${secondText}`;
 }
 
 export function problemClockDeadline(state: ProblemClockState): number | null {

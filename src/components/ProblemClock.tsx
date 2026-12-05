@@ -17,6 +17,8 @@ import { ClockModeIcon } from './ClockModeIcon';
 
 const MODE_LABELS = { timer: 'Timer', stopwatch: 'Stopwatch' } as const;
 
+type DurationFields = { hours: string; minutes: string };
+
 export function ProblemClock({ problemKey }: { problemKey: string }) {
   const [visible] = useProblemClockVisibility();
   return visible ? <ProblemClockToolbar problemKey={problemKey} /> : null;
@@ -29,15 +31,21 @@ function ProblemClockToolbar({ problemKey }: { problemKey: string }) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const toolbarRef = useRef<HTMLElement>(null);
   const settingsButton = useRef<HTMLButtonElement>(null);
-  const [durationDraft, setDurationDraft] = useState<string | null>(null);
+  const [durationDraft, setDurationDraft] = useState<DurationFields | null>(null);
   const [durationError, setDurationError] = useState(false);
   const clockRef = useRef(clock);
   const storageWritable = useRef(true);
   const theme = useTheme();
   const { mode } = clock;
   const reading = problemClockReading(clock, now);
-  const clockText = formatClockTime(reading.seconds);
+  const showHours = mode === 'timer' && clock.durationSeconds >= 3600;
+  const clockText = formatClockTime(reading.seconds, showHours);
   const modeLabel = MODE_LABELS[mode];
+  const durationMinutes = Math.floor(clock.durationSeconds / 60);
+  const duration = durationDraft ?? {
+    hours: String(Math.floor(durationMinutes / 60) || ''),
+    minutes: String(durationMinutes % 60).padStart(2, '0'),
+  };
 
   const closeSettings = useCallback(() => {
     setSettingsOpen(false);
@@ -130,9 +138,23 @@ function ProblemClockToolbar({ problemKey }: { problemKey: string }) {
     else void apply();
   };
 
+  const editDuration = (field: keyof DurationFields, value: string) => {
+    if (!/^\d*$/.test(value)) return;
+    const next = { ...duration, [field]: value };
+    if (field === 'minutes' && value.length > 2) {
+      next.hours += value.slice(0, -2);
+      next.minutes = value.slice(-2);
+    }
+    if (next.hours.length > 2) return;
+    setDurationDraft(next);
+    setDurationError(false);
+  };
+
   const setDuration = (event: FormEvent) => {
     event.preventDefault();
-    const durationSeconds = parseTimerDuration(durationDraft ?? formatClockTime(clock.durationSeconds));
+    const durationSeconds = durationDraft
+      ? parseTimerDuration(durationDraft.hours, durationDraft.minutes)
+      : clock.durationSeconds;
     if (durationSeconds === null) {
       setDurationError(true);
       return;
@@ -160,7 +182,7 @@ function ProblemClockToolbar({ problemKey }: { problemKey: string }) {
   } as CSSProperties;
 
   return (
-    <section ref={toolbarRef} className="cfpm-clock" aria-label="CFPM problem clock" style={colors}>
+    <section ref={toolbarRef} className="cfpm-clock" aria-label="CFPM problem clock" data-show-hours={showHours} style={colors}>
       <span
         className="cfpm-clock-time"
         role="timer"
@@ -224,23 +246,27 @@ function ProblemClockToolbar({ problemKey }: { problemKey: string }) {
           ))}
         </div>
         {mode === 'timer' && (
-          <form className="cfpm-clock-duration" onSubmit={setDuration}>
-            <label htmlFor="cfpm-clock-duration">Duration <small>(min:sec)</small></label>
-            <input
-              id="cfpm-clock-duration"
-              type="text"
-              value={durationDraft ?? formatClockTime(clock.durationSeconds)}
-              autoComplete="off"
-              aria-invalid={durationError}
-              aria-describedby={durationError ? 'cfpm-clock-error' : undefined}
-              onChange={event => {
-                setDurationDraft(event.currentTarget.value);
-                setDurationError(false);
-              }}
-            />
+          <form className="cfpm-clock-duration" aria-label="Timer duration" onSubmit={setDuration}>
+            {(['hours', 'minutes'] as const).map(field => (
+              <label key={field}>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={duration[field]}
+                  placeholder="00"
+                  autoComplete="off"
+                  aria-label={field === 'hours' ? 'Hours' : 'Minutes'}
+                  aria-invalid={durationError}
+                  aria-describedby={durationError ? 'cfpm-clock-error' : undefined}
+                  onFocus={event => event.currentTarget.select()}
+                  onChange={event => editDuration(field, event.currentTarget.value)}
+                />
+                <small>{field === 'hours' ? 'hr' : 'min'}</small>
+              </label>
+            ))}
             <button type="submit">Set</button>
             {durationError && (
-              <div id="cfpm-clock-error" role="alert">Enter a duration from 0:01 to 999:59.</div>
+              <div id="cfpm-clock-error" role="alert">Enter a duration from 1 min to 99 hr 59 min.</div>
             )}
           </form>
         )}
