@@ -15,10 +15,6 @@ export function usePerformanceData(
 ): Result {
   return useMemo(() => {
     const modeData = engine.recalc(mode, timeline);
-    const categories = ['Div1', 'Div2', 'Div3', 'Div4', 'Other'] as Category[];
-    const deltaInfoByCategory = Object.fromEntries(
-      categories.map(category => [category, engine.calcDeltaRating(category, timeline)]),
-    ) as Record<Category, DeltaInfo>;
-    return { modeData, deltaInfoByCategory };
+    return { modeData, deltaInfoByCategory: modeData.deltaInfoByCategory };
   }, [engine, mode, timeline]);
 }

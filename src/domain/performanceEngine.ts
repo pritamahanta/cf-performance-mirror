@@ -1,7 +1,7 @@
 import type { CodeforcesContest, CodeforcesRatingChange, CodeforcesSubmission } from '../types/codeforces';
 import { CATEGORIES, DEFAULT_INDICES } from '../types/settings';
 import type { Category } from '../types/settings';
-import type { DeltaInfo, ModeData, ProblemEntry, ResolvedTimeline } from '../types/performance';
+import type { ModeData, ProblemEntry, ResolvedTimeline } from '../types/performance';
 import { classifyContest, decideUserDivisionForContest } from './classification';
 
 /* Gym contest ids start here (same rule as buildSubmissionUrl). */
@@ -25,64 +25,6 @@ export class PerformanceEngine {
     this.rawSubmissions = input.rawSubmissions;
     this.ratedContestSet = input.ratedContestSet;
     this.userRatingHistory = input.userRatingHistory;
-  }
-
-  calcDeltaRating(category: Category, timelineValue: ResolvedTimeline, now = Math.floor(Date.now() / 1000)): DeltaInfo {
-    let cutoffTime = 0;
-    let endTime = now;
-
-    if (typeof timelineValue === 'object' && timelineValue.type === 'custom') {
-      if (timelineValue.start && timelineValue.end) {
-        cutoffTime = new Date(timelineValue.start).getTime() / 1000;
-        endTime = new Date(timelineValue.end).getTime() / 1000 + 86399;
-      }
-    } else if (typeof timelineValue === 'object' && timelineValue.type === 'contests') {
-      const contestRecords = [...this.userRatingHistory]
-        .filter(change => {
-          const contest = this.contestMap[change.contestId];
-          if (!contest) return false;
-          let contestCategory = classifyContest(contest);
-          if (contestCategory === 'Div1+Div2') contestCategory = change.oldRating >= 1900 ? 'Div1' : 'Div2';
-          return contestCategory === category;
-        })
-        .sort((a, b) => b.ratingUpdateTimeSeconds - a.ratingUpdateTimeSeconds)
-        .slice(0, timelineValue.n);
-      let delta = 0;
-      contestRecords.forEach(change => { delta += change.newRating - change.oldRating; });
-      return { delta, count: contestRecords.length };
-    } else if (typeof timelineValue === 'object' && timelineValue.type === 'contestRank') {
-      const sorted = [...this.userRatingHistory]
-        .filter(change => {
-          const contest = this.contestMap[change.contestId];
-          if (!contest) return false;
-          let contestCategory = classifyContest(contest);
-          if (contestCategory === 'Div1+Div2') contestCategory = change.oldRating >= 1900 ? 'Div1' : 'Div2';
-          return contestCategory === category;
-        })
-        .sort((a, b) => b.ratingUpdateTimeSeconds - a.ratingUpdateTimeSeconds);
-      const slice = sorted.slice(timelineValue.lo - 1, timelineValue.hi);
-      let delta = 0;
-      slice.forEach(change => { delta += change.newRating - change.oldRating; });
-      return { delta, count: slice.length };
-    } else if (typeof timelineValue === 'string' && timelineValue !== 'all') {
-      cutoffTime = now - Number.parseInt(timelineValue, 10) * 30 * 24 * 3600;
-    }
-
-    let delta = 0;
-    let count = 0;
-    const sorted = [...this.userRatingHistory].sort((a, b) => a.ratingUpdateTimeSeconds - b.ratingUpdateTimeSeconds);
-    sorted.forEach(change => {
-      const time = change.ratingUpdateTimeSeconds;
-      if (time < cutoffTime || time > endTime) return;
-      const contest = this.contestMap[change.contestId];
-      if (!contest) return;
-      let contestCategory = classifyContest(contest);
-      if (contestCategory === 'Div1+Div2') contestCategory = change.oldRating >= 1900 ? 'Div1' : 'Div2';
-      if (contestCategory !== category) return;
-      delta += change.newRating - change.oldRating;
-      count += 1;
-    });
-    return { delta, count };
   }
 
   recalc(mode: 'total' | 'rated' | 'unrated', timelineValue: ResolvedTimeline, now = Math.floor(Date.now() / 1000)): ModeData {
@@ -202,9 +144,28 @@ export class PerformanceEngine {
       categoryIndexAcIds[category] = {};
     });
 
-    const categoryContestSets = Object.fromEntries(CATEGORIES.map(category => [category, new Set<number>()])) as Record<Category, Set<number>>;
-    const unofficialForTable = new Set<number>();
-    participated.forEach(id => { if (!this.ratedContestSet.has(id)) unofficialForTable.add(id); });
+    const contestCategories = new Map<number, Category>();
+    participated.forEach(contestId => {
+      const contest = this.contestMap[contestId];
+      if (!contest) return;
+      const contestCategory = classifyContest(contest);
+      const category = contestCategory === 'Div1+Div2'
+        ? decideUserDivisionForContest(contestId, contest, !this.ratedContestSet.has(contestId), this.userRatingHistory)
+        : contestCategory;
+      contestCategories.set(contestId, category);
+      categoryContestCount[category] += 1;
+    });
+
+    const deltaInfoByCategory = Object.fromEntries(
+      CATEGORIES.map(category => [category, { delta: 0, count: 0 }]),
+    ) as ModeData['deltaInfoByCategory'];
+    this.userRatingHistory.forEach(change => {
+      const category = contestCategories.get(change.contestId);
+      if (category === undefined || !this.ratedContestSet.has(change.contestId)) return;
+      const info = deltaInfoByCategory[category];
+      info.delta += change.newRating - change.oldRating;
+      info.count += 1;
+    });
 
     const firstAcceptedByProblem = new Map<string, {
       category: Category;
@@ -214,7 +175,8 @@ export class PerformanceEngine {
     filteredSubmissions.forEach(submission => {
       if (!submission.problem || typeof submission.problem.contestId !== 'number') return;
       const contestId = submission.problem.contestId;
-      if (!participated.has(contestId)) return;
+      const categoryKey = contestCategories.get(contestId);
+      if (categoryKey === undefined) return;
       const contest = this.contestMap[contestId];
       if (!contest || typeof contest.startTimeSeconds !== 'number' || typeof contest.durationSeconds !== 'number') return;
       const start = contest.startTimeSeconds;
@@ -223,11 +185,6 @@ export class PerformanceEngine {
       if (typeof submittedAt !== 'number' || submittedAt < start || submittedAt > end) return;
       const index = submission.problem.index;
       const pid = `${contestId}-${index}`;
-      let category = classifyContest(contest);
-      if (category === 'Div1+Div2') category = decideUserDivisionForContest(contestId, contest, unofficialForTable.has(contestId), this.userRatingHistory);
-      if (!categoryIndexAttempts[category as Category]) category = 'Other';
-      const categoryKey = category as Category;
-      categoryContestSets[categoryKey].add(contestId);
       categoryIndexAttempts[categoryKey][index] = (categoryIndexAttempts[categoryKey][index] || 0) + 1;
       categoryIndexTimes[categoryKey][index] = categoryIndexTimes[categoryKey][index] || [];
 
@@ -291,19 +248,6 @@ export class PerformanceEngine {
       }
     });
 
-    const inContestCids = new Set<number>();
-    filteredSubmissions.forEach(submission => {
-      if (!submission.problem || typeof submission.problem.contestId !== 'number') return;
-      const contestId = submission.problem.contestId;
-      const contest = this.contestMap[contestId];
-      if (!contest || typeof contest.startTimeSeconds !== 'number' || typeof contest.durationSeconds !== 'number') return;
-      const submittedAt = submission.creationTimeSeconds;
-      if (typeof submittedAt === 'number' && submittedAt >= contest.startTimeSeconds && submittedAt <= contest.startTimeSeconds + contest.durationSeconds) inContestCids.add(contestId);
-    });
-
-    const unofficialForList = new Set<number>();
-    inContestCids.forEach(id => { if (!this.ratedContestSet.has(id)) unofficialForList.add(id); });
-
     const submissionTimingMap = new Map<number, { contestStart: number; submittedAt: number }>();
     const submissionContestMap = new Map<number, number>();
 
@@ -330,24 +274,19 @@ export class PerformanceEngine {
     };
 
     const recordedIds = new Set<number>();
+    const inContestPids = new Set<string>();
     filteredSubmissions.forEach(submission => {
       if (!submission.problem || typeof submission.problem.contestId !== 'number') return;
       const contestId = submission.problem.contestId;
-      if (!inContestCids.has(contestId)) return;
       const contest = this.contestMap[contestId];
-      if (!contest) return;
-      const start = contest.startTimeSeconds;
-      const end = start + contest.durationSeconds;
-      const submittedAt = submission.creationTimeSeconds;
-      if (typeof submittedAt !== 'number' || submittedAt < start || submittedAt > end) return;
+      if (!contest || !madeDuringContest(submission)) return;
       const pid = `${contestId}-${submission.problem.index}`;
-      let category = classifyContest(contest);
-      if (category === 'Div1+Div2') category = decideUserDivisionForContest(contestId, contest, unofficialForList.has(contestId), this.userRatingHistory);
-      if (!categoryRawWAMap[category as Category]) category = 'Other';
-      const categoryKey = category as Category;
+      inContestPids.add(pid);
+      const categoryKey = contestCategories.get(contestId);
+      if (categoryKey === undefined) return;
       if (!categoryRawWAMap[categoryKey].has(pid)) categoryRawWAMap[categoryKey].set(pid, makeProbEntry(submission, contest.name || `Contest ${contestId}`));
       const problem = categoryRawWAMap[categoryKey].get(pid) as ProblemEntry;
-      submissionTimingMap.set(submission.id, { contestStart: start, submittedAt });
+      submissionTimingMap.set(submission.id, { contestStart: contest.startTimeSeconds, submittedAt: submission.creationTimeSeconds });
       submissionContestMap.set(submission.id, contestId);
       recordedIds.add(submission.id);
       if (submission.verdict === 'OK') problem.acIds.push(submission.id);
@@ -382,10 +321,7 @@ export class PerformanceEngine {
       categoryRawProblems[category] = Array.from(categoryRawWAMap[category].values());
     });
 
-    /* Practice holds only problems never touched during their contest: those are listed above. */
-    const inContestPids = new Set<string>();
-    CATEGORIES.forEach(category => categoryRawWAMap[category].forEach((_, pid) => inContestPids.add(pid)));
-
+    /* Contest attempts in the period keep a problem out of Practice, regardless of mode. */
     const practiceRawWAMap = new Map<string, ProblemEntry>();
     filteredSubmissions.forEach(submission => {
       if (!submission.problem || typeof submission.problem.contestId !== 'number') return;
@@ -436,7 +372,8 @@ export class PerformanceEngine {
       practiceRawProblems: Array.from(practiceRawWAMap.values()),
       omittedProblems: { gym: omittedGym.size, other: omittedOther.size },
       participatedCount: participated.size,
-      categoryContestCount: Object.fromEntries(CATEGORIES.map(category => [category, categoryContestSets[category].size])) as Record<Category, number>,
+      categoryContestCount,
+      deltaInfoByCategory,
       submissionTimingMap,
       submissionContestMap,
     };

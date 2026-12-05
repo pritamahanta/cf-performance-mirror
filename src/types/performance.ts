@@ -77,6 +77,7 @@ export interface ModeData {
   omittedProblems: { gym: number; other: number };
   participatedCount: number;
   categoryContestCount: Record<Category, number>;
+  deltaInfoByCategory: Record<Category, DeltaInfo>;
   submissionTimingMap: Map<number, SubmissionTiming>;
   submissionContestMap: Map<number, number>;
 }
