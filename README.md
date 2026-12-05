@@ -29,6 +29,7 @@ The Friends submissions box is a second, separate feature, **on by default**, th
 
 ## Where it appears
 - The performance panel is injected into Codeforces profile pages (URLs matching `https://codeforces.com/profile/*`).
+- Open the `cfpm` clock above a problem statement to use a countdown or stopwatch. Progress is saved per problem in the browser. Switching modes pauses the previous clock.
 - The Online Friends panel, while turned on, appears site-wide on `codeforces.com` pages that have a sidebar, not only profile pages.
 - The Friends submissions box, while turned on, appears in the sidebar of problem pages only (`/problemset/problem/<contest>/<problem>` and `/contest/<id>/problem/<problem>` of regular contests; gym contests are skipped), directly above Online Friends.
 - The Friends submissions box is switched on and off with the checklist-icon button next to the people icon in the performance panel on your profile page. While that is off, the box is not shown and makes no requests. While it is on, its requests start when the problem page loads, whether the box is open or closed, so a box opened later is already filled; the chevron in the box's own header only opens and closes the list.

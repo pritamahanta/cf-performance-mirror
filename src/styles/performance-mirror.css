@@ -343,3 +343,101 @@
 .cfpm-fsub-row { transition: opacity 0.1s ease; }
 /* Rows are <button>s, not <a>s: an a-scoped hover selector silently stops matching. */
 .cfpm-fsub-row:hover { opacity: 0.72; }
+
+.cfpm-clock {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 280px;
+  margin: 0 0 12px;
+  border: 1px solid var(--cfpm-clock-border);
+  border-radius: 6px;
+  background: var(--cfpm-clock-bg);
+  color: var(--cfpm-clock-text);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.cfpm-clock button,
+.cfpm-clock input {
+  box-sizing: border-box;
+  margin: 0;
+  border: 1px solid var(--cfpm-clock-border);
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.cfpm-clock button { cursor: pointer; padding: 5px 8px; }
+.cfpm-clock button:hover { background: var(--cfpm-clock-active); color: var(--cfpm-clock-active-text); }
+.cfpm-clock button:focus-visible,
+.cfpm-clock input:focus-visible {
+  outline: 2px solid var(--cfpm-clock-active-border);
+  outline-offset: 1px;
+}
+
+.cfpm-clock .cfpm-clock-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 34px;
+  padding: 5px 9px;
+  border: 0;
+  text-align: left;
+}
+
+.cfpm-clock-toggle svg { flex-shrink: 0; }
+.cfpm-clock-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+.cfpm-clock-summary { margin-left: auto; font-variant-numeric: tabular-nums; }
+.cfpm-clock-status { color: var(--cfpm-clock-alert); }
+
+.cfpm-clock form {
+  margin: 0;
+  padding: 8px 9px;
+  border-top: 1px solid var(--cfpm-clock-border);
+}
+.cfpm-clock form[hidden] { display: none; }
+
+.cfpm-clock-modes,
+.cfpm-clock-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.cfpm-clock button[aria-pressed="true"],
+.cfpm-clock .cfpm-clock-primary {
+  border-color: var(--cfpm-clock-active-border);
+  background: var(--cfpm-clock-active);
+  color: var(--cfpm-clock-active-text);
+}
+
+.cfpm-clock-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 8px 0 0;
+}
+
+.cfpm-clock-duration {
+  display: grid;
+  gap: 2px;
+  color: var(--cfpm-clock-muted);
+  font-size: 11px;
+}
+
+.cfpm-clock input {
+  width: 96px;
+  min-height: 29px;
+  padding: 2px 5px;
+  color: var(--cfpm-clock-text);
+  font: 16px ui-monospace, monospace;
+}
+
+.cfpm-clock-time {
+  font: 600 20px/1.45 ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}

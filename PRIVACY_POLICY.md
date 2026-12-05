@@ -20,6 +20,8 @@ preferences, including whether the Online Friends panel and the Friends submissi
 box are turned on and open, are saved in your browser's `localStorage`.
 The extension also caches the public contest list in `localStorage` for 15
 minutes and stores a timestamp there to coordinate API requests across tabs.
+The problem clock saves the selected mode, duration, and progress for each
+problem in the browser's `localStorage`.
 
 ## Online Friends panel (on by default, can be turned off)
 

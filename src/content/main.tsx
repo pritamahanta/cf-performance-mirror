@@ -6,12 +6,14 @@ import {
 } from 'react';
 
 import { PerformanceMirror } from '../components/PerformanceMirror';
+import { ProblemClock } from '../components/ProblemClock';
 import { FriendSubmissionsPanel } from '../components/friends/FriendSubmissionsPanel';
 import { OnlineFriendsPanel } from '../components/friends/OnlineFriendsPanel';
 import { parseProblemPage } from '../domain/friendSubmissions';
 import { useTheme } from '../hooks/useTheme';
 import { normalizeSettings } from '../domain/settings';
 import { PerformanceEngine } from '../domain/performanceEngine';
+import { problemClockKey } from '../domain/problemClock';
 
 import {
   UserFacingError,
@@ -640,9 +642,23 @@ function mountFriendSubmissionsWidget(): void {
   );
 }
 
+function mountProblemClock(): void {
+  const problemKey = problemClockKey(window.location.pathname);
+  if (!problemKey || document.getElementById('cfpm-problem-clock')) return;
+
+  const statement = document.querySelector('.problem-statement, .problemindexholder');
+  if (!statement) return;
+
+  const host = document.createElement('div');
+  host.id = 'cfpm-problem-clock';
+  statement.insertAdjacentElement('beforebegin', host);
+  createRoot(host).render(<ProblemClock problemKey={problemKey} />);
+}
+
 function installApp(): void {
   ensureStylesInjected();
 
+  mountProblemClock();
   mountOnlineFriendsWidget();
 
   mountFriendSubmissionsWidget();
