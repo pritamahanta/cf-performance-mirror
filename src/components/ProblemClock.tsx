@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, FormEvent } from 'react';
 import {
   createProblemClock,
@@ -10,7 +10,7 @@ import {
 import type { ProblemClockAction } from '../domain/problemClock';
 import { useTheme } from '../hooks/useTheme';
 import { loadProblemClock, problemClockStorageKey, saveProblemClock } from '../services/problemClockStore';
-import { CfpmMark, ChevronIcon } from './friends/shared';
+import { CfpmMark } from './friends/shared';
 
 const MODE_LABELS = { timer: 'Timer', stopwatch: 'Stopwatch' } as const;
 
@@ -18,7 +18,9 @@ export function ProblemClock({ problemKey }: { problemKey: string }) {
   const storageKey = problemClockStorageKey(problemKey);
   const [clock, setClock] = useState(() => loadProblemClock(storageKey) ?? createProblemClock());
   const [now, setNow] = useState(Date.now);
-  const [expanded, setExpanded] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const toolbarRef = useRef<HTMLElement>(null);
+  const settingsButton = useRef<HTMLButtonElement>(null);
   const [durationDraft, setDurationDraft] = useState<string | null>(null);
   const [durationError, setDurationError] = useState(false);
   const clockRef = useRef(clock);
@@ -27,7 +29,31 @@ export function ProblemClock({ problemKey }: { problemKey: string }) {
   const { mode } = clock;
   const reading = problemClockReading(clock, now);
   const clockText = formatClockTime(reading.seconds);
-  const editableDuration = mode === 'timer' && !reading.started;
+  const modeLabel = MODE_LABELS[mode];
+
+  const closeSettings = useCallback(() => {
+    setSettingsOpen(false);
+    setDurationDraft(null);
+    setDurationError(false);
+  }, []);
+
+  useEffect(() => {
+    if (!settingsOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.target instanceof Node && !toolbarRef.current?.contains(event.target)) closeSettings();
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      closeSettings();
+      settingsButton.current?.focus();
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [closeSettings, settingsOpen]);
 
   useEffect(() => {
     const sync = (event: StorageEvent) => {
@@ -77,23 +103,16 @@ export function ProblemClock({ problemKey }: { problemKey: string }) {
     else apply();
   };
 
-  const submit = (event: FormEvent) => {
+  const setDuration = (event: FormEvent) => {
     event.preventDefault();
-    if (reading.running) {
-      dispatch({ type: 'pause', mode });
-      return;
-    }
-
-    const duration = editableDuration
-      ? parseTimerDuration(durationDraft ?? formatClockTime(clock.durationSeconds))
-      : undefined;
-    if (duration === null) {
+    const durationSeconds = parseTimerDuration(durationDraft ?? formatClockTime(clock.durationSeconds));
+    if (durationSeconds === null) {
       setDurationError(true);
       return;
     }
-    dispatch({ type: 'start', mode, durationSeconds: duration });
-    setDurationDraft(null);
-    setDurationError(false);
+    dispatch({ type: 'configure', mode: 'timer', durationSeconds });
+    closeSettings();
+    settingsButton.current?.focus();
   };
 
   const primaryLabel = reading.running ? 'Pause'
@@ -112,24 +131,51 @@ export function ProblemClock({ problemKey }: { problemKey: string }) {
   } as CSSProperties;
 
   return (
-    <section className="cfpm-clock" aria-label="CFPM problem clock" style={colors}>
+    <section ref={toolbarRef} className="cfpm-clock" aria-label="CFPM problem clock" style={colors}>
+      <CfpmMark />
+      <span
+        className="cfpm-clock-time"
+        role="timer"
+        aria-label={mode === 'timer' ? 'Time remaining' : 'Elapsed time'}
+        title={reading.complete ? 'Time’s up' : modeLabel}
+        data-complete={reading.complete}
+      >
+        {clockText}
+      </span>
+      <span className="cfpm-clock-announcement" role="status">{reading.complete ? 'Time’s up' : ''}</span>
       <button
         type="button"
-        className="cfpm-clock-toggle"
-        aria-expanded={expanded}
-        aria-controls="cfpm-clock-controls"
-        onClick={() => setExpanded(open => !open)}
+        className="cfpm-clock-icon"
+        title={`${primaryLabel} ${mode}`}
+        aria-label={`${primaryLabel} ${mode}`}
+        onClick={() => dispatch({ type: reading.running ? 'pause' : 'start', mode })}
       >
-        <CfpmMark />
-        <span>{MODE_LABELS[mode]}</span>
-        <span className="cfpm-clock-summary">
-          {!expanded && reading.started && !reading.complete && clockText}
-          <span className="cfpm-clock-status" role="status">{reading.complete ? 'Time’s up' : ''}</span>
-        </span>
-        <ChevronIcon />
+        <span className={reading.running ? 'cfpm-clock-pause' : 'cfpm-clock-play'} aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        className="cfpm-clock-icon cfpm-clock-reset"
+        title={`Reset ${mode}`}
+        aria-label={`Reset ${mode}`}
+        disabled={!reading.started}
+        onClick={() => dispatch({ type: 'reset', mode })}
+      >
+        <span aria-hidden="true">↺</span>
+      </button>
+      <button
+        ref={settingsButton}
+        type="button"
+        className="cfpm-clock-icon cfpm-clock-options"
+        aria-label="Clock settings"
+        title="Clock settings"
+        aria-expanded={settingsOpen}
+        aria-controls="cfpm-clock-settings"
+        onClick={() => settingsOpen ? closeSettings() : setSettingsOpen(true)}
+      >
+        <span aria-hidden="true">⋯</span>
       </button>
 
-      <form id="cfpm-clock-controls" hidden={!expanded} onSubmit={submit}>
+      <div id="cfpm-clock-settings" className="cfpm-clock-popover" hidden={!settingsOpen}>
         <div className="cfpm-clock-modes" role="group" aria-label="Clock mode">
           {(['timer', 'stopwatch'] as const).map(choice => (
             <button
@@ -138,6 +184,7 @@ export function ProblemClock({ problemKey }: { problemKey: string }) {
               aria-pressed={mode === choice}
               onClick={() => {
                 dispatch({ type: 'select', mode: choice });
+                setDurationDraft(null);
                 setDurationError(false);
               }}
             >
@@ -145,49 +192,29 @@ export function ProblemClock({ problemKey }: { problemKey: string }) {
             </button>
           ))}
         </div>
-
-        <div className="cfpm-clock-row">
-          {editableDuration ? (
-            <label className="cfpm-clock-duration">
-              <span>Duration <small>(min:sec)</small></span>
-              <input
-                type="text"
-                value={durationDraft ?? formatClockTime(clock.durationSeconds)}
-                maxLength={6}
-                autoComplete="off"
-                aria-invalid={durationError}
-                aria-describedby={durationError ? 'cfpm-clock-error' : undefined}
-                onChange={event => {
-                  setDurationDraft(event.currentTarget.value);
-                  setDurationError(false);
-                }}
-              />
-            </label>
-          ) : (
-            <span className="cfpm-clock-time" role="timer" aria-label={mode === 'timer' ? 'Time remaining' : 'Elapsed time'}>
-              {clockText}
-            </span>
-          )}
-
-          <div className="cfpm-clock-actions">
-            {reading.started && (
-              <button
-                type="button"
-                onClick={() => {
-                  dispatch({ type: 'reset', mode });
-                  if (mode === 'timer') setDurationDraft(null);
-                }}
-              >
-                Reset
-              </button>
+        {mode === 'timer' && (
+          <form className="cfpm-clock-duration" onSubmit={setDuration}>
+            <label htmlFor="cfpm-clock-duration">Duration <small>(min:sec)</small></label>
+            <input
+              id="cfpm-clock-duration"
+              type="text"
+              value={durationDraft ?? formatClockTime(clock.durationSeconds)}
+              maxLength={6}
+              autoComplete="off"
+              aria-invalid={durationError}
+              aria-describedby={durationError ? 'cfpm-clock-error' : undefined}
+              onChange={event => {
+                setDurationDraft(event.currentTarget.value);
+                setDurationError(false);
+              }}
+            />
+            <button type="submit">Set</button>
+            {durationError && (
+              <div id="cfpm-clock-error" role="alert">Enter a duration from 0:01 to 999:59.</div>
             )}
-            <button className="cfpm-clock-primary" type="submit">{primaryLabel}</button>
-          </div>
-        </div>
-        {durationError && (
-          <div className="cfpm-clock-status" id="cfpm-clock-error" role="alert">Enter a duration from 0:01 to 999:59.</div>
+          </form>
         )}
-      </form>
+      </div>
     </section>
   );
 }

@@ -344,17 +344,58 @@
 /* Rows are <button>s, not <a>s: an a-scoped hover selector silently stops matching. */
 .cfpm-fsub-row:hover { opacity: 0.72; }
 
+.cfpm-clock-anchor { position: relative; }
+
+#cfpm-problem-clock {
+  position: absolute;
+  inset-inline-end: 0;
+  top: 0;
+  z-index: 2;
+  max-width: 100%;
+}
+
+.cfpm-clock-room {
+  padding-inline-end: var(--cfpm-clock-room);
+  text-align: start;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .cfpm-clock {
-  box-sizing: border-box;
-  width: 100%;
-  max-width: 280px;
-  margin: 0 0 12px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 4px;
   border: 1px solid var(--cfpm-clock-border);
-  border-radius: 6px;
+  border-radius: 5px;
   background: var(--cfpm-clock-bg);
   color: var(--cfpm-clock-text);
-  font-size: 12px;
-  line-height: 1.4;
+  font-size: 11px;
+  line-height: 1.25;
+  text-align: start;
+  white-space: nowrap;
+}
+
+.cfpm-clock-time {
+  min-width: 5ch;
+  margin-inline: 2px;
+  color: var(--cfpm-clock-text);
+  font: 600 12px ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.cfpm-clock-time[data-complete="true"],
+#cfpm-clock-error { color: var(--cfpm-clock-alert); }
+
+.cfpm-clock-announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
 .cfpm-clock button,
@@ -362,82 +403,88 @@
   box-sizing: border-box;
   margin: 0;
   border: 1px solid var(--cfpm-clock-border);
-  border-radius: 4px;
+  border-radius: 3px;
   background: transparent;
   color: inherit;
   font: inherit;
 }
 
-.cfpm-clock button { cursor: pointer; padding: 5px 8px; }
-.cfpm-clock button:hover { background: var(--cfpm-clock-active); color: var(--cfpm-clock-active-text); }
+.cfpm-clock button { cursor: pointer; }
+.cfpm-clock button:hover:not(:disabled),
+.cfpm-clock button[aria-pressed="true"],
+.cfpm-clock button[aria-expanded="true"] {
+  background: var(--cfpm-clock-active);
+  color: var(--cfpm-clock-active-text);
+}
 .cfpm-clock button:focus-visible,
 .cfpm-clock input:focus-visible {
   outline: 2px solid var(--cfpm-clock-active-border);
   outline-offset: 1px;
 }
 
-.cfpm-clock .cfpm-clock-toggle {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  min-height: 34px;
-  padding: 5px 9px;
+.cfpm-clock .cfpm-clock-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  padding: 0;
   border: 0;
-  text-align: left;
+  color: var(--cfpm-clock-muted);
 }
 
-.cfpm-clock-toggle svg { flex-shrink: 0; }
-.cfpm-clock-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
-.cfpm-clock-summary { margin-left: auto; font-variant-numeric: tabular-nums; }
-.cfpm-clock-status { color: var(--cfpm-clock-alert); }
+.cfpm-clock-icon:disabled { opacity: .4; cursor: default; }
+.cfpm-clock .cfpm-clock-reset,
+.cfpm-clock .cfpm-clock-options { font-size: 15px; line-height: 1; }
 
-.cfpm-clock form {
-  margin: 0;
-  padding: 8px 9px;
-  border-top: 1px solid var(--cfpm-clock-border);
+.cfpm-clock-play {
+  width: 0;
+  height: 0;
+  margin-inline-start: 2px;
+  border-block: 4px solid transparent;
+  border-inline-start: 6px solid currentColor;
 }
-.cfpm-clock form[hidden] { display: none; }
 
-.cfpm-clock-modes,
-.cfpm-clock-actions {
+.cfpm-clock-pause {
+  width: 6px;
+  height: 8px;
+  box-sizing: border-box;
+  border-inline: 2px solid currentColor;
+}
+
+.cfpm-clock-popover {
+  position: absolute;
+  inset-inline-end: -1px;
+  top: calc(100% + 5px);
+  box-sizing: border-box;
+  min-width: 176px;
+  padding: 7px;
+  border: 1px solid var(--cfpm-clock-border);
+  border-radius: 5px;
+  background: var(--cfpm-clock-bg);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .14);
+}
+
+.cfpm-clock-popover[hidden] { display: none; }
+
+.cfpm-clock-modes {
   display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
+  gap: 4px;
 }
 
-.cfpm-clock button[aria-pressed="true"],
-.cfpm-clock .cfpm-clock-primary {
-  border-color: var(--cfpm-clock-active-border);
-  background: var(--cfpm-clock-active);
-  color: var(--cfpm-clock-active-text);
-}
-
-.cfpm-clock-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  justify-content: space-between;
-  gap: 8px;
-  margin: 8px 0 0;
-}
+.cfpm-clock-modes button { flex: 1; }
+.cfpm-clock-popover button,
+.cfpm-clock-popover input { padding: 4px 6px; }
 
 .cfpm-clock-duration {
   display: grid;
-  gap: 2px;
-  color: var(--cfpm-clock-muted);
-  font-size: 11px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px;
+  margin: 7px 0 0;
 }
 
-.cfpm-clock input {
-  width: 96px;
-  min-height: 29px;
-  padding: 2px 5px;
-  color: var(--cfpm-clock-text);
-  font: 16px ui-monospace, monospace;
-}
-
-.cfpm-clock-time {
-  font: 600 20px/1.45 ui-monospace, monospace;
-  font-variant-numeric: tabular-nums;
-}
+.cfpm-clock-duration label,
+#cfpm-clock-error { grid-column: 1 / -1; }
+.cfpm-clock-duration small { color: var(--cfpm-clock-muted); font-size: inherit; }
+.cfpm-clock-duration input { min-width: 0; font-family: ui-monospace, monospace; }
+#cfpm-clock-error { white-space: normal; }

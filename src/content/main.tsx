@@ -32,6 +32,7 @@ import {
   mountExtension,
   mountFriendSubmissionsHost,
   mountOnlineFriendsHost,
+  mountProblemClockHost,
   observeWidth,
 } from './mount';
 
@@ -646,13 +647,8 @@ function mountProblemClock(): void {
   const problemKey = problemClockKey(window.location.pathname);
   if (!problemKey || document.getElementById('cfpm-problem-clock')) return;
 
-  const statement = document.querySelector('.problem-statement, .problemindexholder');
-  if (!statement) return;
-
-  const host = document.createElement('div');
-  host.id = 'cfpm-problem-clock';
-  statement.insertAdjacentElement('beforebegin', host);
-  createRoot(host).render(<ProblemClock problemKey={problemKey} />);
+  const host = mountProblemClockHost();
+  if (host) createRoot(host).render(<ProblemClock problemKey={problemKey} />);
 }
 
 function installApp(): void {

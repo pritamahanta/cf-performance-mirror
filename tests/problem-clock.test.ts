@@ -73,6 +73,18 @@ test('switching modes pauses the old clock and preserves both readings', () => {
   assert.equal(updateProblemClock(clock, { type: 'start', mode: 'stopwatch' }, 91000), clock);
 });
 
+test('setting a new duration resets the countdown and preserves stopwatch progress', () => {
+  let clock = updateProblemClock(createProblemClock(), { type: 'select', mode: 'stopwatch' }, 1000);
+  clock = updateProblemClock(clock, { type: 'start', mode: 'stopwatch' }, 1000);
+  clock = updateProblemClock(clock, { type: 'select', mode: 'timer' }, 4000);
+  clock = updateProblemClock(clock, { type: 'start', mode: 'timer' }, 4000);
+  clock = updateProblemClock(clock, { type: 'configure', mode: 'timer', durationSeconds: 45 }, 5000);
+  assert.equal(problemClockReading(clock, 5000).seconds, 45);
+  assert.equal(problemClockReading(clock, 5000).running, false);
+  assert.equal(clock.stopwatch.elapsedMs, 3000);
+  assert.equal(updateProblemClock(clock, { type: 'configure', mode: 'timer', durationSeconds: 0 }, 5000), clock);
+});
+
 test('saved progress restores the running clock without leaking to other problems', () => {
   const values = new Map<string, string>();
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');

@@ -16,6 +16,7 @@ export interface ProblemClockState {
 
 export type ProblemClockAction =
   | { type: 'select'; mode: ClockMode }
+  | { type: 'configure'; mode: 'timer'; durationSeconds: number }
   | { type: 'start'; mode: ClockMode; durationSeconds?: number }
   | { type: 'pause'; mode: ClockMode }
   | { type: 'reset'; mode: ClockMode };
@@ -110,6 +111,11 @@ export function updateProblemClock(
     return { ...state, [state.mode]: stopped(reading.elapsedMs), mode: action.mode };
   }
   if (action.mode !== state.mode) return state;
+  if (action.type === 'configure') {
+    const { durationSeconds } = action;
+    if (!isDuration(durationSeconds) || durationSeconds === state.durationSeconds) return state;
+    return { ...state, durationSeconds, timer: stopped() };
+  }
   if (action.type === 'reset') return { ...state, [state.mode]: stopped() };
   if (action.type === 'pause') {
     return reading.running ? { ...state, [state.mode]: stopped(reading.elapsedMs) } : state;
