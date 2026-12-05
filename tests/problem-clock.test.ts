@@ -32,6 +32,9 @@ test('duration accepts hours and minutes and rejects invalid or empty durations'
   assert.equal(parseTimerDuration('12', '34'), 45240);
   assert.equal(parseTimerDuration('99', '59'), 359940);
   assert.equal(formatClockTime(5), '00:05');
+  assert.equal(formatClockTime(300, true), '00:05:00');
+  assert.equal(formatClockTime(291, true), '00:04:51');
+  assert.equal(formatClockTime(0, true), '00:00:00');
   assert.equal(formatClockTime(45240, true), '12:34:00');
   assert.equal(formatClockTime(3599, true), '00:59:59');
   for (const [hours, minutes] of [['', ''], ['00', '0'], ['-1', '0'], ['2', '60'], ['2', '123'], ['100', '00'], ['1', '2.5']]) {

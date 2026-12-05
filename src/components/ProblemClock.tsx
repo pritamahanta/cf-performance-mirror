@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { CSSProperties, FormEvent } from 'react';
+import type { ChangeEvent, CSSProperties, FormEvent } from 'react';
 import {
   createProblemClock,
   formatClockTime,
@@ -31,6 +31,7 @@ function ProblemClockToolbar({ problemKey }: { problemKey: string }) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const toolbarRef = useRef<HTMLElement>(null);
   const settingsButton = useRef<HTMLButtonElement>(null);
+  const minutesEdited = useRef(false);
   const [durationDraft, setDurationDraft] = useState<DurationFields | null>(null);
   const [durationError, setDurationError] = useState(false);
   const clockRef = useRef(clock);
@@ -38,7 +39,7 @@ function ProblemClockToolbar({ problemKey }: { problemKey: string }) {
   const theme = useTheme();
   const { mode } = clock;
   const reading = problemClockReading(clock, now);
-  const showHours = mode === 'timer' && clock.durationSeconds >= 3600;
+  const showHours = mode === 'timer';
   const clockText = formatClockTime(reading.seconds, showHours);
   const modeLabel = MODE_LABELS[mode];
   const durationMinutes = Math.floor(clock.durationSeconds / 60);
@@ -138,7 +139,12 @@ function ProblemClockToolbar({ problemKey }: { problemKey: string }) {
     else void apply();
   };
 
-  const editDuration = (field: keyof DurationFields, value: string) => {
+  const editDuration = (field: keyof DurationFields, event: ChangeEvent<HTMLInputElement>) => {
+    const input = event.currentTarget.value;
+    const digit = (event.nativeEvent as InputEvent).data ?? '';
+    // A click can collapse the selection over a prefilled minutes value.
+    const replaceMinutes = field === 'minutes' && !minutesEdited.current && input.length > 2 && /^\d$/.test(digit);
+    const value = replaceMinutes ? digit : input;
     if (!/^\d*$/.test(value)) return;
     const next = { ...duration, [field]: value };
     if (field === 'minutes' && value.length > 2) {
@@ -146,6 +152,7 @@ function ProblemClockToolbar({ problemKey }: { problemKey: string }) {
       next.minutes = value.slice(-2);
     }
     if (next.hours.length > 2) return;
+    if (field === 'minutes') minutesEdited.current = true;
     setDurationDraft(next);
     setDurationError(false);
   };
@@ -258,8 +265,11 @@ function ProblemClockToolbar({ problemKey }: { problemKey: string }) {
                   aria-label={field === 'hours' ? 'Hours' : 'Minutes'}
                   aria-invalid={durationError}
                   aria-describedby={durationError ? 'cfpm-clock-error' : undefined}
-                  onFocus={event => event.currentTarget.select()}
-                  onChange={event => editDuration(field, event.currentTarget.value)}
+                  onFocus={event => {
+                    if (field === 'minutes') minutesEdited.current = false;
+                    event.currentTarget.select();
+                  }}
+                  onChange={event => editDuration(field, event)}
                 />
                 <small>{field === 'hours' ? 'hr' : 'min'}</small>
               </label>
