@@ -9,14 +9,14 @@ and codeforces.com.
 
 ## Performance panel (always on, no login required)
 
-On Codeforces profile pages, the extension reads publicly available data —
+When you open Performance on a Codeforces profile, the extension reads publicly available data —
 the Codeforces public API (`user.status`, `user.rating`, `contest.list`) —
 to compute and display contest performance statistics. For the Solved by column
 of the Problems box it also reads the public `problemset.problems` method, and
 keeps only the number of users who solved each problem in `localStorage`,
 fetching it again when the stored copy is older than 24 hours. This
-requires no login and no authentication of any kind. Profile filters and whether
-the sidebar boxes are open are saved in your browser's `localStorage`.
+requires no login and no authentication of any kind. The last Performance tab,
+profile filters, and sidebar boxes' open state are saved in `localStorage`.
 The toolbar's visibility switches for Problem Clock, Online Friends, and Friends
 submissions are saved locally in the extension's browser storage.
 The extension also caches the public contest list in `localStorage` for 15

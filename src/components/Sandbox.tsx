@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import type { Theme } from '../domain/theme';
 
 interface Props {
-  /* Header line, e.g. "Timings, Div2 · Total · All time". */
+  /* Panel header. */
   title: ReactNode;
   /* Accessible name of the dialog. */
   label: string;
@@ -17,7 +17,7 @@ interface Props {
 }
 
 /*
- * One in-page box for a panel of the profile card (Timings, Problems),
+ * The in-page performance panel,
  * styled like the submission source box: a dimmed backdrop, a centered
  * box with a header line and an x at its top right. It closes on the x,
  * on a click outside the box, and on Escape.

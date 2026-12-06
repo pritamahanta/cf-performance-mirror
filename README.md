@@ -13,7 +13,7 @@ Analyse your Codeforces profile — solve times, WA% by topic and problem, divis
 Analyze overall performance, solve time, failure rates, rating changes, and errors by division and time range. Track your Codeforces performance with clear insights into solve times, failure rates, rating changes, and problem-level errors, broken down by division and time range. Filter by contest type and focus on selected topics or rating ranges to quickly spot weak areas and improve efficiently, all directly on your profile page.
 
 ## How it works
-The performance panel runs entirely client-side on `codeforces.com/profile/<handle>`. It fetches from public Codeforces APIs (`user.status`, `contest.list`, `user.rating`, and, for the Problems box's *Solved by* column, `problemset.problems`). No login needed, no server, no tracking. The public contest list is cached in `localStorage` for 15 minutes. Solved-by counts are cached there for 24 hours.
+The performance panel runs entirely client-side on `codeforces.com/profile/<handle>`. When you open **Performance**, it fetches data from the public Codeforces APIs (`user.status`, `contest.list`, `user.rating`, and, in the **Problems** tab, `problemset.problems` for *Solved by*). No login needed, no server, no tracking. The public contest list is cached in `localStorage` for 15 minutes. Solved-by counts are cached there for 24 hours.
 
 The Online Friends panel is **on by default** and shows which of your Codeforces friends are online. It needs you to be logged in to Codeforces. See [Online Friends: what it does and its limits](#online-friends-what-it-does-and-its-limits) below and `PRIVACY_POLICY.md`.
 
@@ -21,17 +21,18 @@ The Friends submissions box is **on by default** and shows which of your Codefor
 
 ## How to use it (profile page)
 
-- **Timings** opens a box with the average and median solve time, solved count, attempts and failure rate for each problem letter.
-- **Problems** opens a box listing the problems you submitted (including ones solved with no wrong attempt), with filters, sorting and the submissions behind each count.
-- Both boxes have their own **category** (Div1 … Other), **time range** and **Total / Rated / Unrated** controls, and say what is being counted in their header.
-- Close a box with the ✕, by clicking outside it, or with Esc.
+- Click **Performance** in the Codeforces profile menu. The panel first opens on **Timings** and remembers the last tab you use.
+- **Timings** shows average and median solve time, solved count, attempts and failure rate for each problem letter.
+- **Problems** lists submitted problems, with filters, sorting and the submissions behind each count.
+- Each tab has its own **category** (Div1 … Other), **time range** and **Total / Rated / Unrated** controls.
+- Close the panel with the ✕, by clicking outside it, or with Esc.
 
 ## Widget settings
 
 Click **CF Performance Mirror** in the browser toolbar or Extensions menu to turn **Problem Clock**, **Online Friends**, and **Friends’ Submissions** on or off. Changes take effect in open Codeforces tabs. Existing visibility choices are imported when Codeforces first loads after the update.
 
 ## Where it appears
-- The performance panel is injected into Codeforces profile pages (URLs matching `https://codeforces.com/profile/*`).
+- The **Performance** menu item appears on Codeforces profile pages (URLs matching `https://codeforces.com/profile/*`).
 - Use the clock at the right of the problem header to start, pause, or reset it. Its settings let you choose Timer or Stopwatch and set the countdown in hours and minutes. Progress is saved per problem in the browser. Switching modes pauses the previous clock.
 - The countdown plays a chime and posts a desktop notification when it finishes, including while another tab or app is in focus. Click the notification to return to the problem. Alerts run while the browser is open. Desktop notification settings and browser or system audio settings apply.
 - The Online Friends panel, while turned on, appears site-wide on `codeforces.com` pages that have a sidebar, not only profile pages.
@@ -106,7 +107,7 @@ The extension is written in React + TypeScript.
 - `src/services/` contains Codeforces API and local-storage access.
 - `src/components/` contains the React UI.
 - `src/hooks/` contains React state/effects such as performance data and live theme detection.
-- `src/content/` contains the small browser-extension integration layer that mounts the React app into an isolated Shadow DOM.
+- `src/content/` mounts the profile menu item and the Codeforces page widgets.
 
 ## Development
 

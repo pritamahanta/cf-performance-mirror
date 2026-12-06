@@ -1,11 +1,3 @@
-export interface MountResult {
-  host: HTMLElement;
-  root: Document;
-  appRoot: HTMLDivElement;
-  onlineFriendsHost: HTMLElement | null;
-  widthSource: Element | null;
-}
-
 export function mountProblemClockHost(): HTMLElement | null {
   const statement = document.querySelector<HTMLElement>('.problem-statement, .problemindexholder');
   if (!statement) return null;
@@ -52,43 +44,6 @@ export function mountProblemClockHost(): HTMLElement | null {
   observer.observe(header);
   observer.observe(host);
   return host;
-}
-
-function findProblemRatingsBox(): Element | null {
-  const boxes =
-    document.querySelectorAll('.box');
-
-  for (const box of boxes) {
-    const headings =
-      box.querySelectorAll(
-        'h2, h3, .title, [class*="title"], [class*="header"]',
-      );
-
-    for (const heading of headings) {
-      if (
-        heading.textContent
-          ?.trim()
-          .toLowerCase()
-          .includes('problem ratings')
-      ) {
-        return box;
-      }
-    }
-
-    const firstText =
-      box.firstElementChild;
-
-    if (
-      firstText?.textContent
-        ?.trim()
-        .toLowerCase()
-        .includes('problem ratings')
-    ) {
-      return box;
-    }
-  }
-
-  return null;
 }
 
 /*
@@ -307,211 +262,34 @@ export function mountFriendSubmissionsHost():
   return host;
 }
 
-export function mountExtension():
-  MountResult {
-  const existing =
-    document.getElementById(
-      'cfpm-compact',
-    );
+export function mountPerformanceMenuItem(handle: string, doc = document): HTMLElement | null {
+  if (doc.getElementById('cfpm-performance-menu')) return null;
 
-  if (existing) {
-    const appRoot =
-      existing.querySelector<HTMLDivElement>(
-        '#cfpm-react-root',
-      ) ||
-      (existing as HTMLDivElement);
-
-    return {
-      host: existing,
-      root: document,
-      appRoot,
-      onlineFriendsHost:
-        document.getElementById(
-          'cfpm-online-friends',
-        ),
-      widthSource: null,
-    };
-  }
-
-  const host =
-    document.createElement('div');
-
-  host.id =
-    'cfpm-compact';
-
-  const visible =
-    Array.from(
-      document.querySelectorAll(
-        '.box',
-      ),
-    ).filter(element => {
-      const rect =
-        element.getBoundingClientRect();
-
-      return (
-        rect.width > 220 &&
-        rect.height > 50
-      );
-    });
-
-  let widthSource:
-    Element | null = null;
-
-  if (visible.length > 0) {
-    widthSource =
-      visible[visible.length - 1];
-
-    host.style.width =
-      `${Math.round(
-        widthSource.getBoundingClientRect()
-          .width,
-      )}px`;
-
-    widthSource.insertAdjacentElement(
-      'afterend',
-      host,
-    );
-  } else {
-    const main =
-      document.querySelector(
-        '#pageContent, #mainContent, .mainContent, .content',
-      );
-
-    if (main) {
-      widthSource = main;
-
-      host.style.width =
-        `${Math.round(
-          main.getBoundingClientRect()
-            .width,
-        )}px`;
-
-      main.appendChild(host);
-    } else {
-      document.body.appendChild(
-        host,
-      );
-
-      host.style.width =
-        '880px';
-    }
-  }
-
-  const appRoot =
-    document.createElement('div');
-
-  appRoot.id =
-    'cfpm-react-root';
-
-  host.appendChild(
-    appRoot,
+  const profile = `/profile/${handle.toLowerCase()}`;
+  const submissions = `/submissions/${handle.toLowerCase()}`;
+  const contests = `/contests/with/${handle.toLowerCase()}`;
+  const linksIn = (menu: Element) => Array.from(menu.querySelectorAll<HTMLAnchorElement>('a[href]'));
+  const pathOf = (link: HTMLAnchorElement) => link.pathname.replace(/\/$/, '').toLowerCase();
+  const menu = Array.from(doc.querySelectorAll('.second-level-menu-list, .second-level-menu > ul')).find(list =>
+    linksIn(list).some(link => [profile, submissions, contests].includes(pathOf(link))),
   );
 
-  const existingRatingsBox =
-    findProblemRatingsBox();
-
-  if (
-    existingRatingsBox &&
-    existingRatingsBox !== host
-  ) {
-    existingRatingsBox.insertAdjacentElement(
-      'afterend',
-      host,
-    );
-
-    return {
-      host,
-      root: document,
-      appRoot,
-      onlineFriendsHost:
-        mountOnlineFriendsHost(),
-      widthSource,
-    };
+  if (menu) {
+    const links = linksIn(menu);
+    const neighbor = links.find(link => pathOf(link) === contests)
+      ?? links.find(link => pathOf(link) === submissions);
+    const item = doc.createElement('li');
+    item.id = 'cfpm-performance-menu';
+    const after = neighbor?.closest('li');
+    if (after?.parentElement === menu) after.after(item);
+    else menu.append(item);
+    return item;
   }
 
-  let relocated = false;
-
-  const relocateObserver =
-    new MutationObserver(
-      () => {
-        if (relocated) return;
-
-        const ratingsBox =
-          findProblemRatingsBox();
-
-        if (
-          !ratingsBox ||
-          ratingsBox === host
-        ) {
-          return;
-        }
-
-        relocated = true;
-
-        relocateObserver.disconnect();
-
-        setTimeout(() => {
-          ratingsBox.insertAdjacentElement(
-            'afterend',
-            host,
-          );
-        }, 50);
-      },
-    );
-
-  relocateObserver.observe(
-    document.body,
-    {
-      childList: true,
-      subtree: true,
-    },
-  );
-
-  setTimeout(() => {
-    if (!relocated) {
-      relocateObserver.disconnect();
-    }
-  }, 10000);
-
-  return {
-    host,
-    root: document,
-    appRoot,
-    onlineFriendsHost:
-      mountOnlineFriendsHost(),
-    widthSource,
-  };
-}
-
-export function observeWidth(
-  host: HTMLElement,
-  source: Element | null,
-): ResizeObserver | null {
-  if (
-    !source ||
-    !window.ResizeObserver
-  ) {
-    return null;
-  }
-
-  const observer =
-    new ResizeObserver(
-      entries => {
-        for (const entry of entries) {
-          const width =
-            Math.round(
-              entry.contentRect.width,
-            );
-
-          if (width > 220) {
-            host.style.width =
-              `${width}px`;
-          }
-        }
-      },
-    );
-
-  observer.observe(source);
-
-  return observer;
+  // Some layouts omit the secondary menu. Keep one usable link by the profile content.
+  const item = doc.createElement('div');
+  item.id = 'cfpm-performance-menu';
+  item.className = 'cfpm-performance-menu-fallback';
+  (doc.getElementById('pageContent') ?? doc.body).prepend(item);
+  return item;
 }

@@ -1,24 +1,3 @@
-      #cfpm-compact { box-sizing: border-box; }
-      #cfpm-body {
-        overflow: hidden;
-        transition: max-height 0.32s cubic-bezier(0.4,0,0.2,1), opacity 0.28s ease;
-        max-height: 2000px; opacity: 1;
-      }
-      #cfpm-body.cfpm-collapsed { max-height: 0 !important; opacity: 0; pointer-events: none; }
-
-      #cfpm-chevron-btn {
-        display: flex; align-items: center; justify-content: center;
-        width: 22px; height: 22px; border-radius: 4px;
-        border: none; background: transparent; cursor: pointer;
-        flex-shrink: 0; outline: none !important;
-        -webkit-appearance: none; appearance: none; padding: 0;
-      }
-      #cfpm-chevron-btn:hover { background: rgba(128,128,128,0.1) !important; }
-      #cfpm-chevron-btn:focus, #cfpm-chevron-btn:active,
-      #cfpm-chevron-btn:focus-visible { outline: none !important; box-shadow: none !important; }
-      #cfpm-chevron-btn svg { transition: transform 0.22s cubic-bezier(0.4,0,0.2,1); }
-      #cfpm-chevron-btn.collapsed svg { transform: rotate(-90deg); }
-
       /* Online Friends' own on/off button - same chevron behavior, scoped to its own box
          so it never touches `.caption.titled`, a class Codeforces uses on other sidebar
          boxes too. */
@@ -45,12 +24,10 @@
       #cfpm-friends-chevron-btn.collapsed svg,
       #cfpm-fsubs-chevron-btn.collapsed svg { transform: rotate(-90deg); }
 
-      #cfpm-compact button, .cfpm-sandbox button {
+      .cfpm-sandbox button {
         box-sizing: border-box; -webkit-appearance: none; appearance: none;
         transition: none !important;
       }
-      #cfpm-compact button:hover, #cfpm-compact button:focus,
-      #cfpm-compact button:active, #cfpm-compact button:focus-visible,
       .cfpm-sandbox button:hover, .cfpm-sandbox button:focus,
       .cfpm-sandbox button:active, .cfpm-sandbox button:focus-visible {
         outline: none !important; box-shadow: none !important;
@@ -67,11 +44,6 @@
         width: 30px; height: 30px; border-radius: 5px;
         display: flex; align-items: center; justify-content: center;
         cursor: pointer; flex-shrink: 0; outline: none !important; padding: 0;
-      }
-      /* Hover/focus feedback for the card's buttons (inline backgrounds need !important). */
-      .cfpm-toggle-bar .cfpm-pill-btn:hover,
-      .cfpm-toggle-bar .cfpm-pill-btn:focus-visible {
-        background: rgba(128,128,128,0.2) !important;
       }
       .cfpm-pill-btn {
         display: inline-flex; align-items: center; justify-content: center;
@@ -241,10 +213,27 @@
       .cfpm-table-scroll::-webkit-scrollbar-thumb { border-radius: 2px; background: rgba(128,128,128,0.45); min-width: 24px; }
     
 
-/* React structure uses the legacy visual language; these rules mirror the old inline layout. */
-#cfpm-compact { font-family: Verdana, Arial, sans-serif; font-size: 14px; padding: 0; margin-top: 10px; max-width: 920px; border-radius: 5px; }
-#cfpm-header-divider { height: 1px; margin: 0; }
-#cfpm-body { padding: 0 14px 14px 14px; box-sizing: border-box; }
+.cfpm-performance-menu-fallback { margin-bottom: 8px; }
+.cfpm-performance-trigger:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.cfpm-performance-header,
+.cfpm-performance-tabs { display: flex; align-items: center; gap: 4px; }
+.cfpm-performance-header { gap: 12px; }
+.cfpm-performance-mark { font: 700 11px ui-monospace, monospace; letter-spacing: .08em; }
+.cfpm-performance-tabs button {
+  border: 0;
+  border-radius: 4px;
+  padding: 5px 9px;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+}
+.cfpm-performance-tabs button:hover { text-decoration: underline; }
+.cfpm-sandbox .cfpm-performance-tabs button:focus-visible {
+  outline: 2px solid currentColor !important;
+  outline-offset: 1px;
+}
+.cfpm-performance-status { padding-top: 12px; }
+
 .cfpm-controls-row { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px; min-height:36px; margin-top:12px; }
 .cfpm-controls-left { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
 .cfpm-controls-right { display:flex; align-items:center; gap:7px; flex-shrink:0; }

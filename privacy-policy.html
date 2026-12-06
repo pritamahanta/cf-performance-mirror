@@ -77,7 +77,7 @@
 
   <section>
     <h2>2. Data the Extension Accesses</h2>
-    <p>When you visit a Codeforces profile page (e.g. <code>https://codeforces.com/profile/&lt;username&gt;</code>), the Extension reads the following:</p>
+    <p>When you open Performance on a Codeforces profile page (e.g. <code>https://codeforces.com/profile/&lt;username&gt;</code>), the Extension reads the following:</p>
     <ul>
       <li><strong>Codeforces username</strong> — extracted directly from the page URL you are already visiting.</li>
       <li><strong>Submission history</strong> — fetched from the public Codeforces API (<code>codeforces.com/api/user.status</code>) using that username.</li>
@@ -106,7 +106,7 @@
     <p>Data fetched from the Codeforces API is used exclusively to:</p>
     <ul>
       <li>Calculate and display performance statistics (solve times, failure rates, rating changes) on the profile page you are viewing.</li>
-      <li>Remember your profile filters and whether the sidebar boxes are open in <code>localStorage</code>. Widget visibility choices are kept in the extension's local browser storage.</li>
+      <li>Remember your last Performance tab, profile filters, and whether the sidebar boxes are open in <code>localStorage</code>. Widget visibility choices are kept in the extension's local browser storage.</li>
       <li>If you turn on the Online Friends panel: show which friends are online, with their rating.</li>
       <li>If you turn on the Friends submissions box: show which of your friends have submitted the problem you are viewing, and whether they solved it.</li>
     </ul>

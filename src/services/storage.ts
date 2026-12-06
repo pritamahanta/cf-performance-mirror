@@ -1,8 +1,8 @@
-import type { ExtensionSettings, SavedSettings } from '../types/settings';
+import type { ExtensionSettings, PerformanceView, SavedSettings } from '../types/settings';
 import { normalizeSettings } from '../domain/settings';
 
 export const SETTINGS_KEY = 'cfpm_defaults';
-export const TOGGLE_KEY = 'cfpm_enabled';
+const PERFORMANCE_VIEW_KEY = 'cfpm_performance_view';
 
 // Fired on `window` (same tab) every time settings are saved. The Online Friends
 // panel lives in its own React root in the Codeforces sidebar, so it can't share
@@ -66,19 +66,18 @@ export function toggleFriendSubmissionsExpanded(storage: Storage = localStorage)
   return next.friendSubmissionsExpanded;
 }
 
-export function loadToggle(storage: Storage = localStorage): boolean {
+export function loadPerformanceView(storage: Storage = localStorage): PerformanceView {
   try {
-    const value = storage.getItem(TOGGLE_KEY);
-    return value === null ? true : value === 'true';
+    return storage.getItem(PERFORMANCE_VIEW_KEY) === 'problems' ? 'problems' : 'timings';
   } catch {
-    return true;
+    return 'timings';
   }
 }
 
-export function saveToggle(enabled: boolean, storage: Storage = localStorage): void {
+export function savePerformanceView(view: PerformanceView, storage: Storage = localStorage): void {
   try {
-    storage.setItem(TOGGLE_KEY, String(enabled));
+    storage.setItem(PERFORMANCE_VIEW_KEY, view);
   } catch {
-    // Preserve legacy behavior: storage failures are non-fatal.
+    // The selected tab still works without persistent storage.
   }
 }

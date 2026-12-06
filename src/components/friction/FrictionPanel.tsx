@@ -72,21 +72,7 @@ export function FrictionPanel({ modeData, category, settings, theme, onSettingsC
     return () => document.removeEventListener('click', handler, true);
   }, [openMenu, topicPickerOpen]);
 
-  /*
-   * The view menu and the topic picker are taller than the room left
-   * inside the card, so while either is open the clipping on the card
-   * and its body is lifted; otherwise their bottom edge (the picker's
-   * Done button, in particular) gets cut off.
-   */
   const overflowOpen = openMenu === 'view' || topicPickerOpen;
-
-  useEffect(() => {
-    const body = document.getElementById('cfpm-body');
-    if (body) body.style.overflow = overflowOpen ? 'visible' : 'hidden';
-    return () => {
-      if (body) body.style.overflow = 'hidden';
-    };
-  }, [overflowOpen]);
 
   const getProblems = (which: FrictionSource) => getFrictionProblems(modeData, category, which);
   const filters: FrictionFilters = {

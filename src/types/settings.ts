@@ -1,6 +1,7 @@
 export type Category = 'Div1' | 'Div2' | 'Div3' | 'Div4' | 'Other';
 export type Mode = 'total' | 'rated' | 'unrated';
 export type SortMode = 'errors' | 'rating';
+export type PerformanceView = 'timings' | 'problems';
 export type TimelineValue = 'all' | '1' | '3' | '6' | '12' | '24' | 'custom' | 'c5' | 'c10' | 'c20' | 'cc';
 
 export interface SavedSettings {
