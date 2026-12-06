@@ -85,13 +85,13 @@
       <li><strong>Solved-by counts</strong> — for the Solved by column of the Problems box, fetched from the public Codeforces API (<code>codeforces.com/api/problemset.problems</code>). Only the number of users who solved each problem is kept.</li>
     </ul>
     <p>All of this data is publicly available on Codeforces and is only retrieved for the purpose of rendering statistics within your browser.</p>
-    <p>The <strong>Online Friends panel</strong> is on by default and can be turned off with the Friends button in the profile page's controls. It only works while you are logged in to Codeforces. While it is on, the Extension also:</p>
+    <p>The <strong>Online Friends panel</strong> is on by default and can be turned off from the CF Performance Mirror toolbar popup. It only works while you are logged in to Codeforces. While it is on, the Extension also:</p>
     <ul>
       <li>Loads <code>https://codeforces.com/friends</code> using your browser's existing Codeforces login session, the same way the site would if you opened that page. The Extension never sees, stores, or transmits your password or session token — only the list of friend handles that page shows.</li>
       <li>Reads each friend's public profile page (the same "Last visit: online now" text anyone can see there) to tell who is online.</li>
       <li>Asks the Codeforces <code>user.info</code> API about your friends' handles, to get their rating, rank and when each was last active. These requests are made by the Extension's background service worker. The handle, rating and rank it gets back are also saved in the ratings cache described in section 4.</li>
     </ul>
-    <p>The <strong>Friends submissions box</strong> is a separate option, also on by default (the Submissions button in the profile page's controls turns it off), and only works while you are logged in to Codeforces. It appears on problem pages of regular contests (not gym contests). While it is on, whether its box is open or closed (the requests start when the problem page loads), the Extension:</p>
+    <p>The <strong>Friends submissions box</strong> is a separate option, also on by default, and can be turned off from the CF Performance Mirror toolbar popup. It works while you are logged in to Codeforces and appears on problem pages of regular contests. While it is on, whether its box is open or closed (the requests start when the problem page loads), the Extension:</p>
     <ul>
       <li>Loads <code>https://codeforces.com/friends</code> the same way as above, to get your friends' handles.</li>
       <li>Loads Codeforces' friends-only status page of the problem you opened (<code>https://codeforces.com/problemset/status/&lt;contest&gt;/problem/&lt;letter&gt;?friends=on</code>) using your browser's existing Codeforces login session, to see which of your friends have submitted it. Only the page's list of submissions is read, and the result is kept in memory for 2 minutes.</li>
@@ -106,7 +106,7 @@
     <p>Data fetched from the Codeforces API is used exclusively to:</p>
     <ul>
       <li>Calculate and display performance statistics (solve times, failure rates, rating changes) on the profile page you are viewing.</li>
-      <li>Remember your filter and display preferences locally using <code>localStorage</code> in your browser, including whether the Online Friends panel and the Friends submissions box are turned on and open.</li>
+      <li>Remember your profile filters and whether the sidebar boxes are open in <code>localStorage</code>. Widget visibility choices are kept in the extension's local browser storage.</li>
       <li>If you turn on the Online Friends panel: show which friends are online, with their rating.</li>
       <li>If you turn on the Friends submissions box: show which of your friends have submitted the problem you are viewing, and whether they solved it.</li>
     </ul>
@@ -118,6 +118,7 @@
     <p>The Extension stores your UI preferences (selected division, time range, display options) using the browser's <code>localStorage</code> API.</p>
     <p>It also caches the public contest list in <code>localStorage</code> for 15 minutes and stores a timestamp there to coordinate API requests across tabs.</p>
     <p>The problem clock saves the selected mode, duration, and progress for each problem in <code>localStorage</code>.</p>
+    <p>The toolbar's visibility switches for Problem Clock, Online Friends, and Friends submissions are saved locally in the extension's browser storage.</p>
     <p>Countdown alerts save the problem key, page URL, and deadline in the extension's browser storage. The notification and chime run locally.</p>
     <p>The Problems box on your profile page also keeps, in <code>localStorage</code>, the number of users who solved each problem (public Codeforces data), fetched again when the stored copy is older than 24 hours.</p>
     <p>If you turn on the Online Friends panel, it also stores:</p>
@@ -126,7 +127,7 @@
     </ul>
     <p>If you turn on the Friends submissions box, it also keeps:</p>
     <ul>
-      <li>In <code>localStorage</code>: a friend's submissions in the contest of the problem page you opened — submission id, problem letter, submission time, participant type, time since the contest started, verdict, test set and passed-test count — kept for up to 24 hours and used without a new request for 30 minutes (an older copy is shown while it is refreshed, and deleted once it is 24 hours old); a friend's handle, rating and rank, reused for up to 6 hours (public Codeforces data stored by handle, not tied to your account, which the Online Friends panel also writes to); and whether the box is turned on and open.</li>
+      <li>In <code>localStorage</code>: a friend's submissions in the contest of the problem page you opened — submission id, problem letter, submission time, participant type, time since the contest started, verdict, test set and passed-test count — kept for up to 24 hours and used without a new request for 30 minutes (an older copy is shown while it is refreshed, and deleted once it is 24 hours old); a friend's handle, rating and rank, reused for up to 6 hours (public Codeforces data stored by handle, not tied to your account, which the Online Friends panel also writes to); and whether the box is open.</li>
       <li>In <code>sessionStorage</code> (this browser tab only, gone when the tab is closed): your friends' handles, keyed to your logged-in Codeforces handle, reused for up to 5 minutes. Nothing is stored if the page does not show who is logged in.</li>
       <li>In memory only: the same friends' handles, while the page is open.</li>
     </ul>
@@ -149,8 +150,10 @@
     <p>The Extension requests the following permissions:</p>
     <ul>
       <li><strong>Host access to <code>codeforces.com</code></strong> — required to inject the statistics panel into Codeforces profile pages and the Online Friends panel and Friends submissions box into Codeforces pages with a sidebar, and to make requests to the Codeforces public API and site pages.</li>
+      <li><strong>Storage</strong> keeps widget visibility preferences and countdown deadlines on your device.</li>
+      <li><strong>Alarms and notifications</strong> schedule and display countdown alerts.</li>
+      <li><strong>Offscreen (Chrome)</strong> plays the countdown chime when the alert fires.</li>
     </ul>
-    <p>No other permissions are requested or used.</p>
   </section>
 
   <section>

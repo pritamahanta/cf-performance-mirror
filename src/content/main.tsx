@@ -11,9 +11,11 @@ import { FriendSubmissionsPanel } from '../components/friends/FriendSubmissionsP
 import { OnlineFriendsPanel } from '../components/friends/OnlineFriendsPanel';
 import { parseProblemPage } from '../domain/friendSubmissions';
 import { useTheme } from '../hooks/useTheme';
+import { readLegacyWidgetVisibility } from '../hooks/useWidgetVisibility';
 import { normalizeSettings } from '../domain/settings';
 import { PerformanceEngine } from '../domain/performanceEngine';
 import { problemClockKey } from '../domain/problemClock';
+import { migrateWidgetVisibility } from '../services/widgetVisibility';
 
 import {
   UserFacingError,
@@ -592,9 +594,8 @@ function mountOnlineFriendsWidget(): void {
 
   /*
    * The panel reads and follows the saved
-   * "friendsVisible" setting itself (see
-   * useFriendsVisible), so the toggle button on the
-   * profile page takes effect immediately.
+   * visibility setting itself, so the toolbar switch
+   * takes effect without a page reload.
    */
   createRoot(host).render(
     <OnlineFriendsPanel />,
@@ -606,7 +607,7 @@ function mountOnlineFriendsWidget(): void {
  * mounted on a problem page of a regular contest (parseProblemPage is
  * null everywhere else, gym problems included), so other pages get no
  * box and make no requests. Like the other box it follows the saved
- * "friendSubmissionsVisible" setting itself.
+ * visibility setting itself.
  */
 function mountFriendSubmissionsWidget(): void {
   const problem =
@@ -653,6 +654,7 @@ function mountProblemClock(): void {
 
 function installApp(): void {
   ensureStylesInjected();
+  void migrateWidgetVisibility(readLegacyWidgetVisibility()).catch(() => {});
 
   mountProblemClock();
   mountOnlineFriendsWidget();

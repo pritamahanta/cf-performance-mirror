@@ -15,9 +15,10 @@ to compute and display contest performance statistics. For the Solved by column
 of the Problems box it also reads the public `problemset.problems` method, and
 keeps only the number of users who solved each problem in `localStorage`,
 fetching it again when the stored copy is older than 24 hours. This
-requires no login and no authentication of any kind. Your filter and display
-preferences, including whether the Online Friends panel and the Friends submissions
-box are turned on and open, are saved in your browser's `localStorage`.
+requires no login and no authentication of any kind. Profile filters and whether
+the sidebar boxes are open are saved in your browser's `localStorage`.
+The toolbar's visibility switches for Problem Clock, Online Friends, and Friends
+submissions are saved locally in the extension's browser storage.
 The extension also caches the public contest list in `localStorage` for 15
 minutes and stores a timestamp there to coordinate API requests across tabs.
 The problem clock saves the selected mode, duration, and progress for each
@@ -28,8 +29,8 @@ browser storage. The notification and chime run locally.
 ## Online Friends panel (on by default, can be turned off)
 
 This panel shows which of your Codeforces friends are currently online. It
-is on by default and can be turned off with the Friends button in the
-profile page's controls. It only works while you are logged in to
+is on by default and can be turned off from the CF Performance Mirror toolbar
+popup. It only works while you are logged in to
 Codeforces in your browser. While it is on:
 
 - It loads `https://codeforces.com/friends` using your browser's existing
@@ -66,8 +67,8 @@ What is stored on your device:
 
 On problem pages of regular contests (not gym contests) this box shows which
 of your friends have submitted the problem you are viewing. It is separate
-from the Online Friends panel, is on by default (the Submissions button in
-the profile page's controls turns it off), and only works while you are
+from the Online Friends panel, is on by default, and can be turned off from the
+CF Performance Mirror toolbar popup. It only works while you are
 logged in to Codeforces. While it is on, whether its box is open or closed (the
 requests start when the problem page loads):
 
@@ -96,8 +97,7 @@ What is stored on your device:
   30 minutes (an older copy is shown while it is refreshed, and deleted once it
   is 24 hours old); a friend's handle, rating and rank, reused for up to 6
   hours (public Codeforces data stored by handle, not tied to your account,
-  which the Online Friends panel also writes to); and whether the box is
-  turned on and open.
+  which the Online Friends panel also writes to); and whether the box is open.
 - In `sessionStorage` (this browser tab only, gone when the tab is closed):
   your friends' handles, keyed to your logged-in Codeforces handle, reused for
   up to 5 minutes. Nothing is stored if the page does not show who is logged

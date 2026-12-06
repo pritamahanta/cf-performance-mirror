@@ -1,0 +1,59 @@
+:root {
+  color-scheme: light dark;
+  font: 13px/1.4 system-ui, sans-serif;
+  background: Canvas;
+  color: CanvasText;
+}
+
+body {
+  margin: 0;
+  min-width: 228px;
+}
+
+main { padding: 10px 12px; }
+h1 { font-size: 14px; margin: 0 0 4px; padding: 4px 0 8px; }
+
+label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 36px;
+  cursor: pointer;
+}
+
+label + label { border-top: 1px solid color-mix(in srgb, CanvasText 12%, Canvas); }
+
+input[role="switch"] {
+  appearance: none;
+  box-sizing: border-box;
+  width: 32px;
+  height: 18px;
+  margin: 0;
+  border: 1px solid #707780;
+  border-radius: 10px;
+  background: #707780;
+  cursor: pointer;
+}
+
+input[role="switch"]::before {
+  content: "";
+  display: block;
+  width: 12px;
+  height: 12px;
+  margin: 2px;
+  border-radius: 50%;
+  background: #fff;
+}
+
+input[role="switch"]:checked { background: #247346; border-color: #247346; }
+input[role="switch"]:checked::before { transform: translateX(14px); }
+input[role="switch"]:focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
+input[role="switch"]:disabled { opacity: 0.65; cursor: default; }
+
+@media (forced-colors: active) {
+  input[role="switch"] { appearance: auto; width: auto; height: auto; }
+  input[role="switch"]::before { content: none; }
+}
+
+#settings-status { margin: 8px 0 0; font-size: 12px; }

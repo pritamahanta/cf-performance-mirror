@@ -309,9 +309,8 @@ export function PerformanceMirror({
    * after that - and the next change made here (even an
    * unrelated one, like the category) would silently
    * write the stale value back, clobbering the box's
-   * own open/closed state. friendsVisible (the master
-   * switch) is kept in the same sync so the two can
-   * never drift apart.
+   * own open/closed state. The Friends submissions
+   * chevron saves its own open/closed state the same way.
    */
   useEffect(() => {
     const sync = () => {
@@ -322,23 +321,15 @@ export function PerformanceMirror({
 
       setSettings(
         current =>
-          current.friendsVisible ===
-            fresh.friendsVisible &&
           current.friendsExpanded ===
             fresh.friendsExpanded &&
-          current.friendSubmissionsVisible ===
-            fresh.friendSubmissionsVisible &&
           current.friendSubmissionsExpanded ===
             fresh.friendSubmissionsExpanded
             ? current
             : {
                 ...current,
-                friendsVisible:
-                  fresh.friendsVisible,
                 friendsExpanded:
                   fresh.friendsExpanded,
-                friendSubmissionsVisible:
-                  fresh.friendSubmissionsVisible,
                 friendSubmissionsExpanded:
                   fresh.friendSubmissionsExpanded,
               },
@@ -588,14 +579,8 @@ export function PerformanceMirror({
         }
       >
         <ToggleBar
-          settings={
-            settings
-          }
           theme={
             theme
-          }
-          onChange={
-            updateSettings
           }
           onOpen={
             setOpenView

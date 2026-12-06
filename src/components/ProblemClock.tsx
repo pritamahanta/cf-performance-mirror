@@ -9,7 +9,7 @@ import {
   updateProblemClock,
 } from '../domain/problemClock';
 import type { ProblemClockAction } from '../domain/problemClock';
-import { useProblemClockVisibility } from '../hooks/useProblemClockVisibility';
+import { useWidgetVisibility } from '../hooks/useWidgetVisibility';
 import { useTheme } from '../hooks/useTheme';
 import { syncProblemClockAlert } from '../services/problemClockAlert';
 import { loadProblemClock, problemClockStorageKey, saveProblemClock } from '../services/problemClockStore';
@@ -20,7 +20,7 @@ const MODE_LABELS = { timer: 'Timer', stopwatch: 'Stopwatch' } as const;
 type DurationFields = { hours: string; minutes: string };
 
 export function ProblemClock({ problemKey }: { problemKey: string }) {
-  const [visible] = useProblemClockVisibility();
+  const visible = useWidgetVisibility('problemClock');
   return visible ? <ProblemClockToolbar problemKey={problemKey} /> : null;
 }
 

@@ -119,17 +119,7 @@ export function OnlineFriendsPanel() {
             expanded
           }
           onClick={() => {
-            /*
-             * Flips only the box's own open/closed flag
-             * (never the master switch, which belongs to
-             * the profile page's controls). Reads the full
-             * saved settings fresh from storage and writes
-             * the whole object back - never a partial
-             * patch, since saveSettings() overwrites
-             * storage with exactly what it's given - and
-             * dispatches the event useFriendsVisible() and
-             * the profile page's controls both listen for.
-             */
+            /* The chevron changes the box's open state. The toolbar changes visibility. */
             toggleFriendsExpanded();
           }}
         >

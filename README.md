@@ -15,9 +15,9 @@ Analyze overall performance, solve time, failure rates, rating changes, and erro
 ## How it works
 The performance panel runs entirely client-side on `codeforces.com/profile/<handle>`. It fetches from public Codeforces APIs (`user.status`, `contest.list`, `user.rating`, and, for the Problems box's *Solved by* column, `problemset.problems`). No login needed, no server, no tracking. The public contest list is cached in `localStorage` for 15 minutes. Solved-by counts are cached there for 24 hours.
 
-The Online Friends panel is a separate feature, **on by default**, that shows which of your Codeforces friends are online. It needs you to be logged in to Codeforces, and the Friends button in the profile page's controls turns it off. See [Online Friends: what it does and its limits](#online-friends-what-it-does-and-its-limits) below and `PRIVACY_POLICY.md`.
+The Online Friends panel is **on by default** and shows which of your Codeforces friends are online. It needs you to be logged in to Codeforces. See [Online Friends: what it does and its limits](#online-friends-what-it-does-and-its-limits) below and `PRIVACY_POLICY.md`.
 
-The Friends submissions box is a second, separate feature, **on by default**, that shows, on problem pages only, which of your Codeforces friends have submitted that problem, and whether they solved it. It does not depend on Online Friends, and the Submissions button in the profile page's controls turns it off. See [Friends submissions](#friends-submissions-problem-pages-only).
+The Friends submissions box is **on by default** and shows which of your Codeforces friends have submitted the problem and whether they solved it. See [Friends submissions](#friends-submissions-problem-pages-only).
 
 ## How to use it (profile page)
 
@@ -25,16 +25,19 @@ The Friends submissions box is a second, separate feature, **on by default**, th
 - **Problems** opens a box listing the problems you submitted (including ones solved with no wrong attempt), with filters, sorting and the submissions behind each count.
 - Both boxes have their own **category** (Div1 … Other), **time range** and **Total / Rated / Unrated** controls, and say what is being counted in their header.
 - Close a box with the ✕, by clicking outside it, or with Esc.
-- **Friends** and **Submissions** switch the Online Friends and Friends submissions sidebar boxes on or off. Both are on by default.
+
+## Widget settings
+
+Click **CF Performance Mirror** in the browser toolbar or Extensions menu to turn **Problem Clock**, **Online Friends**, and **Friends’ Submissions** on or off. Changes take effect in open Codeforces tabs. Existing visibility choices are imported when Codeforces first loads after the update.
 
 ## Where it appears
 - The performance panel is injected into Codeforces profile pages (URLs matching `https://codeforces.com/profile/*`).
-- Use the clock at the right of the problem header to start, pause, or reset it. Its settings let you choose Timer or Stopwatch and set the countdown in hours and minutes. Use the clock icon in the profile panel's Widgets controls to show or hide it. Progress is saved per problem in the browser. Switching modes pauses the previous clock.
+- Use the clock at the right of the problem header to start, pause, or reset it. Its settings let you choose Timer or Stopwatch and set the countdown in hours and minutes. Progress is saved per problem in the browser. Switching modes pauses the previous clock.
 - The countdown plays a chime and posts a desktop notification when it finishes, including while another tab or app is in focus. Click the notification to return to the problem. Alerts run while the browser is open. Desktop notification settings and browser or system audio settings apply.
 - The Online Friends panel, while turned on, appears site-wide on `codeforces.com` pages that have a sidebar, not only profile pages.
 - The Friends submissions box, while turned on, appears in the sidebar of problem pages only (`/problemset/problem/<contest>/<problem>` and `/contest/<id>/problem/<problem>` of regular contests; gym contests are skipped), directly above Online Friends.
-- The Friends submissions box is switched on and off with the checklist-icon button next to the people icon in the performance panel on your profile page. While that is off, the box is not shown and makes no requests. While it is on, its requests start when the problem page loads, whether the box is open or closed, so a box opened later is already filled; the chevron in the box's own header only opens and closes the list.
-- The Online Friends panel is switched on and off with the people-icon button in the performance panel on your profile page. While that is off, the panel is not shown anywhere and makes no requests. While it is on, the chevron in the panel's own header opens and closes it; a closed panel shows only its header and also makes no requests.
+- The Friends submissions box makes requests when it is on, whether its list is open or closed. Its header chevron opens or closes the list.
+- The Online Friends panel makes requests while it is on and open. Its header chevron opens or closes the list.
 
 ## Online Friends: what it does and its limits
 
@@ -87,7 +90,7 @@ In the Friends submissions list and in the profile Problems box, a submission ca
 - No server operated by the developer, no tracking, no ads — nothing is uploaded anywhere.
 - The performance panel uses only public Codeforces APIs and needs no login.
 - The Online Friends panel is on by default (you can turn it off) and, while on, uses your existing Codeforces login session to read your own friends page; it never sees or stores your password or session token. It keeps the friend list, online status, ratings and last-activity times in `localStorage`, and both on your device. The Friends submissions box, while on, keeps short-lived caches of friends' contest submissions and ratings in `localStorage`, and of your friend list in `sessionStorage` (this tab only). See `PRIVACY_POLICY.md` for the full list.
-- Requires host permission for `https://codeforces.com/*` to fetch data directly. No other permissions.
+- Uses host permission for `https://codeforces.com/*`, local extension storage for widget settings and timer deadlines, and the alarms and notifications permissions for countdown alerts. Chrome uses the offscreen permission to play the chime.
 - Inspect the source before installing if you want to verify behavior — the codebase is small and self-contained.
 
 ## Motivation / Philosophy
@@ -119,4 +122,4 @@ npm test
 - **Chrome** uses `npm run build`. Load `dist/` as an unpacked extension.
 - **Firefox** uses `npm run build:firefox`. Open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on**, and select `dist-firefox/manifest.json`.
 
-Both packages contain the generated content script, `background.js`, the browser's manifest, and the icons.
+Both packages contain the generated content script and toolbar popup, the background scripts, the browser's manifest, and the icons.

@@ -120,7 +120,7 @@ export function FriendSubmissionsPanel({ problem }: { problem: ProblemRef }) {
           aria-label={expanded ? 'Hide friends submissions' : 'Show friends submissions'}
           aria-expanded={expanded}
           onClick={() => {
-            /* Only the box's own open/closed flag; the master switch belongs to the profile controls. */
+            /* The chevron changes the box's open state. The toolbar changes visibility. */
             toggleFriendSubmissionsExpanded();
           }}
         >

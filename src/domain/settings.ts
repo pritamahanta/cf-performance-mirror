@@ -16,35 +16,16 @@ export const DEFAULT_SETTINGS: ExtensionSettings = {
   problemsCategory: 'Div4', problemsMode: 'total', problemsTimeline: 'all',
   problemsCustomStart: '', problemsCustomEnd: '',
   problemsCustomContestFrom: '', problemsCustomContestTo: '',
-  /*
-   * On by default. This is the master switch (the Friends button in the
-   * profile page's controls): while it is off the Online Friends box is
-   * not rendered at all and makes no requests. While it is on the box
-   * reads the user's own authenticated /friends page (see
-   * fetchOnlineFriends) and stores the result in localStorage. A
-   * logged-out visitor makes that one request and the box then shows
-   * its "make sure you're logged in" message.
-   *
-   * An existing user who updates has no `friendsVisible` key saved yet,
-   * so normalizeSettings gives them this default too: the box turns on
-   * for them, and the privacy policy says so.
-   */
+  /* Legacy visibility setting imported into the toolbar popup. */
   friendsVisible: true,
   /*
    * The Online Friends box's own open/closed state (its header chevron),
-   * which only matters while the master switch above is on. Closed keeps
+   * which only matters while its toolbar switch is on. Closed keeps
    * the header and makes no requests. Open by default, so turning the
    * feature on shows the list.
    */
   friendsExpanded: true,
-  /*
-   * Friends submissions box (problem pages only), independent of the
-   * Online Friends box above. Same two-flag pattern: the master switch
-   * is the profile controls' Submissions button and is ON by default
-   * (it reads the user's authenticated /friends page and sends
-   * Codeforces API requests while on); the expanded flag is the box's
-   * own chevron on the problem page.
-   */
+  /* Legacy visibility and the Friends submissions box's saved open state. */
   friendSubmissionsVisible: true,
   friendSubmissionsExpanded: true,
 };

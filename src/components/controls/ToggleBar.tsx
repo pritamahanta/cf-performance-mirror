@@ -2,23 +2,12 @@ import { useEffect, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
-import type { ExtensionSettings } from '../../types/settings';
 import type { Theme } from '../../domain/theme';
-import { useProblemClockVisibility } from '../../hooks/useProblemClockVisibility';
-import { ClockModeIcon } from '../ClockModeIcon';
 
 interface Props {
-  settings: ExtensionSettings;
   theme: Theme;
-  onChange: (patch: Partial<ExtensionSettings>) => void;
-  /* Open the Timings or Problems box. */
   onOpen: (view: 'timings' | 'problems') => void;
 }
-
-type ToggleKey =
-  | 'friendsVisible'
-  | 'friendSubmissionsVisible'
-  | 'problemClock';
 
 function Icon({ children }: { children: ReactNode }) {
   return (
@@ -58,7 +47,6 @@ function TipButton({
   className?: string;
   style?: CSSProperties;
   onClick: () => void;
-  'aria-pressed'?: boolean;
 }) {
   const [at, setAt] = useState<{ left: number; top: number } | null>(null);
 
@@ -168,125 +156,36 @@ const VIEWS: Array<{
   },
 ];
 
-const TOGGLES: Array<{
-  key: ToggleKey;
-  label: string;
-  noun: string;
-}> = [
-  {
-    key: 'friendsVisible',
-    label: 'Friends',
-    noun: 'the Online Friends box in the right sidebar of Codeforces pages (who is online now)',
-  },
-  {
-    key: 'friendSubmissionsVisible',
-    label: 'Submissions',
-    noun: 'the Friends submissions box on problem pages (which friends submitted that problem)',
-  },
-  {
-    key: 'problemClock',
-    label: 'Problem clock',
-    noun: 'the timer and stopwatch in the problem header',
-  },
-];
-
-/*
- * The profile card's one row. Left: Timings and Problems, which open
- * their own box over the page (each carrying the Div /
- * time-or-contest / total-or-rated filters). The switches on the right
- * control the optional page widgets.
- */
-export function ToggleBar({ settings, theme, onChange, onOpen }: Props) {
-  const [clockVisible, setClockVisible] = useProblemClockVisibility();
-
+export function ToggleBar({ theme, onOpen }: Props) {
   return (
     <div
       className="cfpm-toggle-bar"
       style={{
         display: 'flex',
         alignItems: 'center',
-        justifyContent: 'space-between',
         flexWrap: 'wrap',
-        gap: 8,
+        gap: 7,
         margin: '10px 0 0',
       }}
     >
-      <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-        {VIEWS.map(({ view, label, hint, icon }) => (
-          <TipButton
-            key={view}
-            tip={hint}
-            theme={theme}
-            className="cfpm-pill-btn"
-            style={{
-              gap: 6,
-              background: theme.btnBg,
-              color: theme.btnText,
-              border: `1px solid ${theme.btnBorder}`,
-            }}
-            onClick={() => onOpen(view)}
-          >
-            {icon}
-            <span>{label}</span>
-          </TipButton>
-        ))}
-      </div>
-
-      <div
-        style={{ display: 'flex', alignItems: 'center', gap: 6 }}
-        role="group"
-        aria-label="Page widgets"
-      >
-        <span
+      {VIEWS.map(({ view, label, hint, icon }) => (
+        <TipButton
+          key={view}
+          tip={hint}
+          theme={theme}
+          className="cfpm-pill-btn"
           style={{
-            marginRight: 2,
-            fontSize: 11,
-            color: theme.muted,
-            whiteSpace: 'nowrap',
+            gap: 6,
+            background: theme.btnBg,
+            color: theme.btnText,
+            border: `1px solid ${theme.btnBorder}`,
           }}
+          onClick={() => onOpen(view)}
         >
-          Widgets
-        </span>
-
-        {TOGGLES.map(({ key, label, noun }) => {
-          const clockToggle = key === 'problemClock';
-          const on = clockToggle ? clockVisible : settings[key];
-
-          return (
-            <TipButton
-              key={key}
-              theme={theme}
-              tip={`${label} is ${on ? 'on' : 'off'}: ${noun}. Click to turn it ${on ? 'off' : 'on'}.`}
-              className="cfpm-pill-btn"
-              aria-pressed={on}
-              style={{
-                gap: 7,
-                background: 'transparent',
-                color: on ? theme.text : theme.muted,
-                border: `1px solid ${theme.btnBorder}`,
-              }}
-              onClick={() => {
-                if (clockToggle) setClockVisible(!on);
-                else onChange({ [key]: !on });
-              }}
-            >
-              <span
-                aria-hidden="true"
-                style={{
-                  width: 7,
-                  height: 7,
-                  borderRadius: '50%',
-                  boxSizing: 'border-box',
-                  flexShrink: 0,
-                  background: on ? '#27ae60' : 'transparent',
-                  border: `1.5px solid ${on ? '#27ae60' : theme.muted}`,
-                }}
-              />
-              {clockToggle ? <ClockModeIcon mode="timer" /> : <span>{label}</span>}
-            </TipButton>
-          );
-        })}
-      </div>
+          {icon}
+          <span>{label}</span>
+        </TipButton>
+      ))}
     </div>
   );
 }
