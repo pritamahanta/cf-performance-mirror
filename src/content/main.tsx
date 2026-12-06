@@ -59,31 +59,15 @@ function getProfileHandle():
 }
 
 function ensureStylesInjected(): void {
-  const styleId =
-    'cfpm-toggle-style';
-
-  const oldStyle =
-    document.getElementById(
-      styleId,
-    );
-
-  if (oldStyle) {
-    return;
+  const styleId = 'cfpm-toggle-style';
+  const style = document.querySelector<HTMLStyleElement>(`style#${styleId}`)
+    ?? document.createElement('style');
+  // Older builds use the same style ID. Refresh it before mounting the current UI.
+  if (style.textContent !== css) style.textContent = css;
+  if (!style.isConnected) {
+    style.id = styleId;
+    document.head.appendChild(style);
   }
-
-  const style =
-    document.createElement(
-      'style',
-    );
-
-  style.id =
-    styleId;
-
-  style.textContent = css;
-
-  document.head.appendChild(
-    style,
-  );
 }
 
 /*

@@ -1,3 +1,6 @@
+/* A previous build can reinsert the retired profile card after the menu mounts. */
+#cfpm-compact { display: none !important; }
+
       /* Online Friends' own on/off button - same chevron behavior, scoped to its own box
          so it never touches `.caption.titled`, a class Codeforces uses on other sidebar
          boxes too. */

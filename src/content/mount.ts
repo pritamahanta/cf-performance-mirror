@@ -263,6 +263,7 @@ export function mountFriendSubmissionsHost():
 }
 
 export function mountPerformanceMenuItem(handle: string, doc = document): HTMLElement | null {
+  for (const card of doc.querySelectorAll('#cfpm-compact')) card.remove();
   if (doc.getElementById('cfpm-performance-menu')) return null;
 
   const profile = `/profile/${handle.toLowerCase()}`;
