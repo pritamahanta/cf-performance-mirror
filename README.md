@@ -34,7 +34,7 @@ Click **CF Performance Mirror** in the browser toolbar or Extensions menu to tur
 ## Where it appears
 - The **Performance** menu item appears on Codeforces profile pages (URLs matching `https://codeforces.com/profile/*`).
 - Use the clock at the right of the problem header to start, pause, or reset it. Its settings let you choose Timer or Stopwatch and set the countdown in hours and minutes. Progress is saved per problem in the browser. Switching modes pauses the previous clock.
-- The countdown plays a chime and posts a desktop notification when it finishes, including while another tab or app is in focus. Click the notification to return to the problem. Alerts run while the browser is open. Desktop notification settings and browser or system audio settings apply.
+- The countdown plays a chime when it finishes while the browser is open. On Chrome, turn on **Desktop timer alerts** in the toolbar popup to also get a notification. Firefox requests notification access when installing the extension. Click a notification to return to the problem. Browser and operating system audio and notification settings apply.
 - The Online Friends panel, while turned on, appears site-wide on `codeforces.com` pages that have a sidebar, not only profile pages.
 - The Friends submissions box, while turned on, appears in the sidebar of problem pages only (`/problemset/problem/<contest>/<problem>` and `/contest/<id>/problem/<problem>` of regular contests; gym contests are skipped), directly above Online Friends.
 - The Friends submissions box makes requests when it is on, whether its list is open or closed. Its header chevron opens or closes the list.
@@ -91,7 +91,7 @@ In the Friends submissions list and in the profile Problems box, a submission ca
 - No server operated by the developer, no tracking, no ads — nothing is uploaded anywhere.
 - The performance panel uses only public Codeforces APIs and needs no login.
 - The Online Friends panel is on by default (you can turn it off) and, while on, uses your existing Codeforces login session to read your own friends page; it never sees or stores your password or session token. It keeps the friend list, online status, ratings and last-activity times in `localStorage`, and both on your device. The Friends submissions box, while on, keeps short-lived caches of friends' contest submissions and ratings in `localStorage`, and of your friend list in `sessionStorage` (this tab only). See `PRIVACY_POLICY.md` for the full list.
-- Uses host permission for `https://codeforces.com/*`, local extension storage for widget settings and timer deadlines, and the alarms and notifications permissions for countdown alerts. Chrome uses the offscreen permission to play the chime.
+- Uses host permission for `https://codeforces.com/*`, local extension storage for widget settings and timer deadlines, and the alarms permission to schedule countdown alerts. Desktop alerts use the notifications permission, which is optional in Chrome. Chrome uses the offscreen permission to play the chime.
 - Inspect the source before installing if you want to verify behavior — the codebase is small and self-contained.
 
 ## Motivation / Philosophy
@@ -124,3 +124,14 @@ npm test
 - **Firefox** uses `npm run build:firefox`. Open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on**, and select `dist-firefox/manifest.json`.
 
 Both packages contain the generated content script and toolbar popup, the background scripts, the browser's manifest, and the icons.
+
+### Firefox review build
+
+The release build was verified on Linux with Node.js 24.24.0 and npm 11.21.3. Install Node.js from [nodejs.org](https://nodejs.org/en/download) and run the following from the source archive root:
+
+```bash
+npm ci
+npm run build:firefox
+```
+
+The resulting add-on is in `dist-firefox/`. Zip its contents with `manifest.json` at the archive root. Submit a separate source archive to AMO from the same committed revision using `git archive --format=zip --output=cf-performance-mirror-source.zip HEAD`.

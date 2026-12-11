@@ -79,7 +79,7 @@
     const pageNotificationId = notificationPrefix + saved.url;
     const notificationId = saved.url && pageNotificationId.length <= 500 ? pageNotificationId : name;
     await Promise.allSettled([
-      Promise.resolve().then(() => api.notifications.create(notificationId, {
+      Promise.resolve().then(() => api.notifications?.create(notificationId, {
         type: 'basic',
         iconUrl: api.runtime.getURL('icons/icon128.png'),
         title: 'CFPM · Time’s up',
@@ -145,10 +145,20 @@
     enqueue(() => alertIfDue(alarm.name)).catch(() => undefined);
   });
 
-  api.notifications.onClicked.addListener(notificationId => {
+  function onNotificationClicked(notificationId) {
     const url = problemURL(notificationId);
     if (url) openProblem(url).catch(() => undefined);
-  });
+  }
+
+  function listenForNotificationClicks() {
+    const clicked = api.notifications?.onClicked;
+    if (clicked && !clicked.hasListener(onNotificationClicked)) {
+      clicked.addListener(onNotificationClicked);
+    }
+  }
+
+  listenForNotificationClicks();
+  api.permissions?.onAdded.addListener(listenForNotificationClicks);
 
   api.runtime.onStartup.addListener(() => {
     enqueue(async () => {

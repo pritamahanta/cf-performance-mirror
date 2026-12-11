@@ -3,13 +3,13 @@
   "name": "CF Performance Mirror",
   "short_name": "CF Mirror",
   "description": "Analyze Codeforces performance—solve time, failure rates, rating changes, errors by division/time, online friends & submissions.",
-  "version": "1.0.17",
+  "version": "1.0.18",
   "permissions": [
     "alarms",
-    "notifications",
     "offscreen",
     "storage"
   ],
+  "optional_permissions": ["notifications"],
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",

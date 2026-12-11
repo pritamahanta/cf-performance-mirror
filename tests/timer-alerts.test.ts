@@ -16,11 +16,12 @@ type MessageListener = (
   respond: (ok: boolean) => void,
 ) => boolean;
 
-function setup({ firefox = false, failNotification = false, alarmFloor = 0, openURL = '' } = {}) {
+function setup({ firefox = false, failNotification = false, alarmFloor = 0, openURL = '', notificationsAllowed = true } = {}) {
   let now = initialTime;
   let messageListener: MessageListener | undefined;
   let alarmListener: ((alarm: { name: string }) => void) | undefined;
   let clickListener: ((id: string) => void) | undefined;
+  let permissionListener: (() => void) | undefined;
   let startup: (() => void) | undefined;
   let nextTimeout = 0;
   const scheduled = new Map<string, number>();
@@ -60,12 +61,21 @@ function setup({ firefox = false, failNotification = false, alarmFloor = 0, open
         async remove(name: string) { storage.delete(name); },
       },
     },
-    notifications: {
-      onClicked: { addListener(listener: typeof clickListener) { clickListener = listener; } },
-      create(name: string, options: { title: string }) {
-        if (failNotification) throw Error('Desktop notifications unavailable');
-        notifications.push({ name, title: options.title });
-      },
+    permissions: {
+      onAdded: { addListener(listener: typeof permissionListener) { permissionListener = listener; } },
+    },
+    get notifications() {
+      if (!notificationsAllowed) return undefined;
+      return {
+        onClicked: {
+          addListener(listener: typeof clickListener) { clickListener = listener; },
+          hasListener(listener: typeof clickListener) { return clickListener === listener; },
+        },
+        create(name: string, options: { title: string }) {
+          if (failNotification) throw Error('Desktop notifications unavailable');
+          notifications.push({ name, title: options.title });
+        },
+      };
     },
     tabs: {
       async query({ url }: { url: string }) {
@@ -106,6 +116,10 @@ function setup({ firefox = false, failNotification = false, alarmFloor = 0, open
 
   return {
     scheduled, storage, notifications, chimes, offscreenURLs, openedURLs, activatedTabs, focusedWindows,
+    grantNotifications() {
+      notificationsAllowed = true;
+      permissionListener?.();
+    },
     async click(id: string) {
       clickListener?.(id);
       await setImmediate();
@@ -138,6 +152,25 @@ function setup({ firefox = false, failNotification = false, alarmFloor = 0, open
     },
   };
 }
+
+test('Chrome plays the chime without notification permission and handles clicks after a grant', async () => {
+  const browser = setup({ notificationsAllowed: false });
+  const firstDeadline = initialTime + 60000;
+  assert.equal(await browser.sync(firstDeadline), true);
+  await browser.advance(firstDeadline);
+  await browser.alarm();
+  assert.deepEqual(browser.chimes, ['CFPM_PLAY_TIMER_CHIME']);
+  assert.equal(browser.notifications.length, 0);
+
+  browser.grantNotifications();
+  const secondDeadline = firstDeadline + 60000;
+  assert.equal(await browser.sync(secondDeadline), true);
+  await browser.advance(secondDeadline);
+  await browser.alarm();
+  assert.equal(browser.notifications.length, 1);
+  await browser.click(browser.notifications[0].name);
+  assert.deepEqual(browser.openedURLs, [codeforcesURL]);
+});
 
 test('a Chrome alarm plays the offscreen chime and sends one desktop notification', async () => {
   const browser = setup();

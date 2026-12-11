@@ -24,7 +24,8 @@ minutes and stores a timestamp there to coordinate API requests across tabs.
 The problem clock saves the selected mode, duration, and progress for each
 problem in the browser's `localStorage`.
 Countdown alerts save the problem key, page URL, and deadline in the extension's
-browser storage. The notification and chime run locally.
+browser storage. The notification and chime run locally. Chrome asks for permission
+when you enable desktop timer alerts in the toolbar popup.
 
 ## Online Friends panel (on by default, can be turned off)
 

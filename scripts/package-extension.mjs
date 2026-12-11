@@ -20,6 +20,9 @@ if (isFirefox) {
   const manifest = JSON.parse(await readFile(sourceManifest, 'utf8'));
   manifest.background = { scripts: [manifest.background.service_worker, 'timer-alerts.js'] };
   manifest.permissions = manifest.permissions.filter(permission => permission !== 'offscreen');
+  manifest.permissions.push('notifications');
+  manifest.optional_permissions = manifest.optional_permissions.filter(permission => permission !== 'notifications');
+  if (manifest.optional_permissions.length === 0) delete manifest.optional_permissions;
   manifest.browser_specific_settings = {
     gecko: {
       id: 'cfmirror@perxeusss',

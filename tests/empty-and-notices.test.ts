@@ -190,8 +190,8 @@ test('notices: the incomplete note no longer claims a last known status', () => 
 });
 
 test('notices: friends-submissions wording', () => {
-  assert.equal(noSubmissionsMessage(1), 'The friend checked has no submissions on this problem.');
-  assert.equal(noSubmissionsMessage(30), 'None of the 30 friends checked has submitted this problem.');
+  assert.equal(noSubmissionsMessage(1), 'The friend has no submissions for this problem.');
+  assert.equal(noSubmissionsMessage(30), 'None of your 30 checked friends has submitted this problem.');
   assert.equal(failedNote(1), "1 friend couldn't be checked.");
   assert.equal(failedNote(3), "3 friends couldn't be checked.");
 });
