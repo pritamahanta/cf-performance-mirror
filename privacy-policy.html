@@ -72,7 +72,7 @@
   <section>
     <h2>1. Overview</h2>
     <p>CF Performance Mirror ("the Extension") is a browser extension that displays enhanced performance statistics on Codeforces profile pages and, if you turn them on, an Online Friends panel and a Friends submissions box in the Codeforces sidebar. This Privacy Policy explains what data the Extension accesses, how it is used, and your rights as a user.</p>
-    <p>This policy applies to all users of the Extension and was last updated on <strong>October 11, 2026</strong>.</p>
+    <p>This policy applies to all users of the Extension and was last updated on <strong>December 13, 2026</strong>.</p>
   </section>
 
   <section>
@@ -85,6 +85,7 @@
       <li><strong>Solved-by counts</strong> — for the Solved by column of the Problems box, fetched from the public Codeforces API (<code>codeforces.com/api/problemset.problems</code>). Only the number of users who solved each problem is kept.</li>
     </ul>
     <p>All of this data is publicly available on Codeforces and is only retrieved for the purpose of rendering statistics within your browser.</p>
+    <p>The <strong>Personal problemset</strong> loads public submission history (<code>user.status</code>) and contest metadata (<code>contest.list</code>) for the handle shown in the logged-in Codeforces header when you click Show my submissions. Search full archive also loads <code>problemset.problems</code>. Submission history and archive data are kept only in page memory; the existing public contest list cache is reused. No additional permissions or third-party requests are involved.</p>
     <p>The <strong>Online Friends panel</strong> is on by default and can be turned off from the CF Performance Mirror toolbar popup. It only works while you are logged in to Codeforces. While it is on, the Extension also:</p>
     <ul>
       <li>Loads <code>https://codeforces.com/friends</code> using your browser's existing Codeforces login session, the same way the site would if you opened that page. The Extension never sees, stores, or transmits your password or session token — only the list of friend handles that page shows.</li>

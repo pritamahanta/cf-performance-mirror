@@ -1,6 +1,6 @@
 Privacy Policy for CF Performance Mirror
 
-Last updated: October 11, 2026
+Last updated: December 13, 2026
 
 CF Performance Mirror does not transmit any data to the developer or to any
 third-party server. Its only network requests go to codeforces.com, the site
@@ -26,6 +26,16 @@ problem in the browser's `localStorage`.
 Countdown alerts save the problem key, page URL, and deadline in the extension's
 browser storage. The notification and chime run locally. Chrome asks for permission
 when you enable desktop timer alerts in the toolbar popup.
+
+## Personal problemset (on demand)
+
+When you click Show my submissions on the Codeforces problemset, the extension
+reads your logged-in handle from the Codeforces page header and loads public
+submission history (`user.status`) and contest metadata (`contest.list`).
+Search full archive additionally loads `problemset.problems`. The submission
+history and archive are kept in page memory only. The existing public contest
+list cache is reused. No authentication tokens, additional permissions, or
+third-party requests are involved.
 
 ## Online Friends panel (on by default, can be turned off)
 

@@ -1,3 +1,4 @@
+import { parseArchive, type ArchiveProblem } from '../domain/problemset';
 import type {
   CodeforcesApiResponse,
   CodeforcesContest,
@@ -200,6 +201,12 @@ export async function fetchProblemSolvedCounts(): Promise<
   return parseSolvedCounts(
     data.result,
   );
+}
+
+export async function fetchProblemArchive(): Promise<ArchiveProblem[]> {
+  const data = await get<unknown>('/problemset.problems');
+  if (data.status !== 'OK') throw new UserFacingError(friendlyApiMessage(data.comment));
+  return parseArchive(data.result);
 }
 
 export async function fetchUserRating(

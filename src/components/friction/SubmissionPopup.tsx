@@ -6,13 +6,6 @@ import type { SubmissionTiming } from '../../types/performance';
 import type { Theme } from '../../domain/theme';
 import { SubmissionSourceOverlay } from '../SubmissionSourceOverlay';
 
-/*
- * This popup only ever opens on a Codeforces profile page (see
- * installApp()/getProfileHandle() in content/main.tsx, which the
- * whole performance panel - this popup included - depends on), so
- * the handle it shows "By" in the source overlay is simply that
- * page's own path segment; no extra prop-threading needed for it.
- */
 const PROFILE_PATH_RE = /^\/profile\/([^/]+)\/?$/;
 
 function getViewedProfileHandle(): string | null {
@@ -25,12 +18,14 @@ export type SubmissionVerdicts = Map<number, { label: string; bg: string; fg: st
 
 interface Props {
   label: string;
+  handle?: string;
   ids: number[];
   verdicts?: SubmissionVerdicts;
   contestId: number;
   badgeBg: string;
   badgeFg: string;
   timingMap: Map<number, SubmissionTiming>;
+  submissionDates?: Map<number, number>;
   contestMap: Map<number, number>;
   theme: Theme;
   crossContest?: boolean;
@@ -47,7 +42,7 @@ interface Props {
 }
 
 export function SubmissionPopup({
-  label, ids, verdicts, contestId, badgeBg, badgeFg, timingMap, contestMap, theme,
+  label, handle, ids, verdicts, contestId, badgeBg, badgeFg, timingMap, submissionDates, contestMap, theme,
   crossContest = false, crossContestSort, ascending = false, anchor, problemIndex, problemName, problemContestName,
   onCrossContestSortChange, onClose,
 }: Props) {
@@ -213,7 +208,9 @@ export function SubmissionPopup({
                     }}>{verdicts.get(id)?.label}</span>
                   )}
                 </span>
-                {hasMeta && offset !== null && offset >= 0 ? (
+                {submissionDates?.has(id) ? (
+                  <span style={{ fontSize: 10, color: theme.muted, fontWeight: 400 }}>{new Date(submissionDates.get(id)! * 1000).toLocaleString()}</span>
+                ) : hasMeta && offset !== null && offset >= 0 ? (
                   <span style={{ fontSize: 10, color: theme.muted, fontWeight: 400 }}>+{Math.round(offset * 10) / 10}m into contest</span>
                 ) : hasMeta ? (
                   <span style={{ fontSize: 10, color: theme.muted, fontWeight: 400, fontStyle: 'italic', opacity: 0.7 }}>solved outside contest</span>
@@ -249,7 +246,7 @@ export function SubmissionPopup({
         <SubmissionSourceOverlay
           url={openedSubmission.url}
           submissionId={openedSubmission.id}
-          handle={getViewedProfileHandle() ?? '—'}
+          handle={handle ?? getViewedProfileHandle() ?? '—'}
           contestName={problemContestName}
           problemIndex={problemIndex}
           problemName={problemName}

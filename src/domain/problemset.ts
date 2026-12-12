@@ -1,0 +1,114 @@
+import { classifyContest, type ContestCategory } from './classification';
+import type { CodeforcesContest, CodeforcesProblem, CodeforcesSubmission } from '../types/codeforces';
+
+export interface ArchiveProblem extends CodeforcesProblem { contestId: number; solvedCount: number | null }
+export interface PersonalProblem {
+  submissions: CodeforcesSubmission[];
+  solved: boolean;
+  attemptedInContest: boolean;
+  solvedInContest: boolean;
+  errors: number;
+}
+export type PersonalStatus = 'untouched' | 'attempted' | 'solved' | 'upsolved';
+export interface ArchiveFilters {
+  status: 'all' | 'attempted' | 'attempted-unsolved' | 'pending' | 'solved' | 'unsolved' | 'upsolved' | 'untouched';
+  division: 'all' | ContestCategory;
+  positions: string;
+  minErrors: number;
+  minRating: string;
+  maxRating: string;
+  include: string[];
+  exclude: string[];
+  match: 'all' | 'any';
+  sort: 'newest' | 'errors' | 'rating-asc' | 'rating-desc' | 'solved-count';
+}
+export const DEFAULT_ARCHIVE_FILTERS: ArchiveFilters = {
+  status: 'all', division: 'all', positions: '', minErrors: 0, minRating: '', maxRating: '',
+  include: [], exclude: [], match: 'all', sort: 'newest',
+};
+export function problemKey(contestId: number, index: string): string {
+  return `${contestId}-${index.toUpperCase()}`;
+}
+export function isWrong(verdict?: string): boolean {
+  return !!verdict && !['OK', 'TESTING', 'SUBMITTED', 'SKIPPED'].includes(verdict);
+}
+export function buildPersonalProblems(submissions: readonly CodeforcesSubmission[], contests: ReadonlyMap<number, CodeforcesContest>): Map<string, PersonalProblem> {
+  const result = new Map<string, PersonalProblem>();
+  const seen = new Set<number>();
+  for (const s of submissions) {
+    const id = s.problem?.contestId;
+    if (!id || !s.problem.index || seen.has(s.id)) continue;
+    seen.add(s.id);
+    const key = problemKey(id, s.problem.index);
+    let entry = result.get(key);
+    if (!entry) {
+      entry = { submissions: [], solved: false, attemptedInContest: false, solvedInContest: false, errors: 0 };
+      result.set(key, entry);
+    }
+    const contest = contests.get(id);
+    const inContest = !!contest && Number.isFinite(contest.startTimeSeconds) && contest.durationSeconds > 0 &&
+      s.creationTimeSeconds >= contest.startTimeSeconds && s.creationTimeSeconds <= contest.startTimeSeconds + contest.durationSeconds &&
+      (!s.author?.participantType || ['CONTESTANT', 'OUT_OF_COMPETITION'].includes(s.author.participantType));
+    entry.submissions.push(s);
+    if (s.verdict === 'OK') entry.solved = true;
+    if (inContest) {
+      entry.attemptedInContest = true;
+      if (s.verdict === 'OK') entry.solvedInContest = true;
+    }
+    if (isWrong(s.verdict)) entry.errors++;
+  }
+  return result;
+}
+export function personalStatus(p?: PersonalProblem): PersonalStatus {
+  if (!p) return 'untouched';
+  if (!p.solved) return 'attempted';
+  return p.attemptedInContest && !p.solvedInContest ? 'upsolved' : 'solved';
+}
+export function filterArchive(archive: readonly ArchiveProblem[], personal: ReadonlyMap<string, PersonalProblem>, contests: ReadonlyMap<number, CodeforcesContest>, filters: ArchiveFilters): ArchiveProblem[] {
+  const positions = filters.positions.toUpperCase().split(/[\s,]+/).filter(Boolean);
+  const result = archive.filter(p => {
+    const entry = personal.get(problemKey(p.contestId, p.index));
+    const status = personalStatus(entry);
+    if (filters.status === 'attempted' && !entry) return false;
+    if (filters.status === 'attempted-unsolved' && (!entry || entry.solved)) return false;
+    if (filters.status === 'pending' && (!entry?.attemptedInContest || entry.solved)) return false;
+    if (filters.status === 'solved' && !entry?.solved) return false;
+    if (filters.status === 'unsolved' && entry?.solved) return false;
+    if (filters.status === 'upsolved' && status !== 'upsolved') return false;
+    if (filters.status === 'untouched' && entry) return false;
+    if (filters.division !== 'all' && classifyContest(contests.get(p.contestId)) !== filters.division) return false;
+    if (positions.length && !positions.some(pos => p.index.toUpperCase() === pos || (/^[A-Z]$/.test(pos) && new RegExp('^' + pos + '[0-9]+$').test(p.index.toUpperCase())))) return false;
+    if ((entry?.errors ?? 0) < filters.minErrors) return false;
+    if (filters.minRating !== '' && (!p.rating || p.rating < Number(filters.minRating))) return false;
+    if (filters.maxRating !== '' && (!p.rating || p.rating > Number(filters.maxRating))) return false;
+    if (filters.include.length && !filters.include[filters.match === 'all' ? 'every' : 'some'](tag => p.tags.includes(tag))) return false;
+    if (filters.exclude.some(tag => p.tags.includes(tag))) return false;
+    return true;
+  });
+  const newest = (a: ArchiveProblem, b: ArchiveProblem) => b.contestId - a.contestId || a.index.localeCompare(b.index, undefined, { numeric: true });
+  return result.sort((a, b) => {
+    if (filters.sort === 'errors') return (personal.get(problemKey(b.contestId, b.index))?.errors ?? 0) - (personal.get(problemKey(a.contestId, a.index))?.errors ?? 0) || newest(a,b);
+    if (filters.sort === 'rating-asc' || filters.sort === 'rating-desc') {
+      if (a.rating == null || b.rating == null) return Number(a.rating == null) - Number(b.rating == null) || newest(a,b);
+      return (filters.sort === 'rating-asc' ? a.rating - b.rating : b.rating - a.rating) || newest(a,b);
+    }
+    if (filters.sort === 'solved-count') return (b.solvedCount ?? -1) - (a.solvedCount ?? -1) || newest(a,b);
+    return newest(a,b);
+  });
+}
+export function chooseUnsolved(problems: readonly ArchiveProblem[], personal: ReadonlyMap<string, PersonalProblem>, random = Math.random): ArchiveProblem | undefined {
+  const candidates = problems.filter(p => !personal.get(problemKey(p.contestId, p.index))?.solved);
+  return candidates[Math.floor(random() * candidates.length)];
+}
+export function parseArchive(value: unknown): ArchiveProblem[] {
+  const data = value as { problems?: CodeforcesProblem[]; problemStatistics?: { contestId: number; index: string; solvedCount: number }[] } | null;
+  if (!Array.isArray(data?.problems) || !Array.isArray(data?.problemStatistics)) throw new Error('Incomplete problemset data.');
+  const counts = new Map(data.problemStatistics.map(p => [problemKey(p.contestId, p.index), p.solvedCount]));
+  const unique = new Map<string, ArchiveProblem>();
+  for (const p of data.problems) {
+    if (!Number.isInteger(p.contestId) || p.contestId! <= 0 || p.contestId! >= 100001 || !p.index || !Array.isArray(p.tags)) continue;
+    const key = problemKey(p.contestId!, p.index);
+    unique.set(key, { ...p, contestId: p.contestId!, solvedCount: counts.get(key) ?? null });
+  }
+  return [...unique.values()];
+}

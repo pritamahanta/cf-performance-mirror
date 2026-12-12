@@ -1,3 +1,6 @@
+import { ProblemsetEnhancements } from '../components/ProblemsetEnhancements';
+import { findProblemsetTable, mountProblemsetHost } from './problemsetMount';
+import { getLoggedInHandle } from '../services/onlineStore';
 import { createRoot } from 'react-dom/client';
 
 import { ProfilePerformance } from '../components/ProfilePerformance';
@@ -166,6 +169,12 @@ function installApp(): void {
   mountOnlineFriendsWidget();
 
   mountFriendSubmissionsWidget();
+
+  const problemset = findProblemsetTable(document, window.location.pathname);
+  if (problemset) {
+    const host = mountProblemsetHost(problemset);
+    if (host) createRoot(host).render(<ProblemsetEnhancements table={problemset} handle={getLoggedInHandle()} />);
+  }
 
   const handle = getProfileHandle();
   if (!handle) return;
