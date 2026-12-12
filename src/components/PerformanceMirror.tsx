@@ -1,21 +1,19 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { PerformanceEngine } from '../domain/performanceEngine';
-import { normalizeSettings, problemsView, toProblemsPatch } from '../domain/settings';
+import { normalizeSettings } from '../domain/settings';
 import type { Theme } from '../domain/theme';
 import { resolveTimelineValue, timelineLabel } from '../domain/timeline';
 import { usePerformanceData } from '../hooks/usePerformanceData';
 import { loadSettings, saveSettings, SETTINGS_CHANGED_EVENT } from '../services/storage';
 import type { DeltaInfo, ModeData } from '../types/performance';
-import type { ExtensionSettings, PerformanceView } from '../types/settings';
+import type { ExtensionSettings } from '../types/settings';
 import { Controls } from './controls/Controls';
-import { FrictionPanel } from './friction/FrictionPanel';
 import { PerformanceTable } from './PerformanceTable';
 
 export type SubmissionOrder = 'time' | 'contest';
 
 interface Props {
   engine: PerformanceEngine;
-  view: PerformanceView;
   theme: Theme;
   popupSort: SubmissionOrder;
   onPopupSortChange: (sort: SubmissionOrder) => void;
@@ -50,10 +48,9 @@ function infoText(settings: ExtensionSettings, data: ModeData, delta: DeltaInfo)
   return `${data.participatedCount} contests total · ${settings.category}: ${count}${change} · ${mode} · ${timelineDisplayLabel(settings)}`;
 }
 
-export function PerformanceMirror({ engine, view, theme, popupSort, onPopupSortChange }: Props) {
+export function PerformanceMirror({ engine, theme, popupSort, onPopupSortChange }: Props) {
   const [settings, setSettings] = useState(() => normalizeSettings(loadSettings()));
-  const timings = view === 'timings';
-  const active = timings ? settings : problemsView(settings);
+  const active = settings;
   const { timeline, customStart, customEnd, customContestFrom, customContestTo } = active;
 
   const resolvedTimeline = useMemo(
@@ -82,36 +79,18 @@ export function PerformanceMirror({ engine, view, theme, popupSort, onPopupSortC
   }, []);
 
   const updateSettings = (patch: Partial<ExtensionSettings>) => {
-    setSettings(current => ({ ...current, ...(timings ? patch : toProblemsPatch(patch)) }));
+    setSettings(current => ({ ...current, ...patch }));
   };
 
   return (
     <>
-      <Controls key={view} settings={active} theme={theme} onChange={updateSettings} />
+      <Controls settings={active} theme={theme} onChange={updateSettings} />
       <div className="cfpm-info" style={{ color: theme.muted }}>{infoText(active, modeData, deltaInfo)}</div>
 
-      {timings ? (
-        <div className="cfpm-table-scroll" style={{ marginBottom: 0 }}>
-          <PerformanceTable
-            modeData={modeData}
-            category={active.category}
-            deltaInfo={deltaInfo ?? null}
-            theme={theme}
-            popupSort={popupSort}
-            onPopupSortChange={onPopupSortChange}
-          />
-        </div>
-      ) : (
-        <FrictionPanel
-          modeData={modeData}
-          category={active.category}
-          settings={active}
-          theme={theme}
-          onSettingsChange={updateSettings}
-          popupSort={popupSort}
-          onPopupSortChange={onPopupSortChange}
-        />
-      )}
+      <div className="cfpm-table-scroll" style={{ marginBottom: 0 }}>
+        <PerformanceTable modeData={modeData} category={active.category} deltaInfo={deltaInfo ?? null}
+          theme={theme} popupSort={popupSort} onPopupSortChange={onPopupSortChange} />
+      </div>
     </>
   );
 }

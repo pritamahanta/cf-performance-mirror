@@ -20,7 +20,7 @@ export interface ArchiveFilters {
   include: string[];
   exclude: string[];
   match: 'all' | 'any';
-  sort: 'newest' | 'errors' | 'rating-asc' | 'rating-desc' | 'solved-count';
+  sort: 'newest' | 'errors' | 'rating-asc' | 'rating-desc' | 'solved-count' | 'solved-count-asc';
 }
 export const DEFAULT_ARCHIVE_FILTERS: ArchiveFilters = {
   status: 'all', division: 'all', positions: '', minErrors: 0, minRating: '', maxRating: '',
@@ -31,6 +31,26 @@ export function problemKey(contestId: number, index: string): string {
 }
 export function isWrong(verdict?: string): boolean {
   return !!verdict && !['OK', 'TESTING', 'SUBMITTED', 'SKIPPED'].includes(verdict);
+}
+export function isOriginalContestSubmission(s: CodeforcesSubmission, contest?: CodeforcesContest): boolean {
+  return !!contest && Number.isFinite(contest.startTimeSeconds) && contest.durationSeconds > 0 &&
+    s.creationTimeSeconds >= contest.startTimeSeconds && s.creationTimeSeconds <= contest.startTimeSeconds + contest.durationSeconds &&
+    (!s.author?.participantType || ['CONTESTANT', 'OUT_OF_COMPETITION'].includes(s.author.participantType));
+}
+export type AttemptSource = 'all' | 'contest' | 'practice' | 'rated' | 'unrated';
+export function matchesAttemptScope(entry: PersonalProblem | undefined, contests: ReadonlyMap<number, CodeforcesContest>, rated: ReadonlySet<number>, source: AttemptSource, months: string, now = Date.now() / 1000): boolean {
+  if (source === 'all' && months === 'all') return true;
+  const cutoff = months === 'all' ? 0 : now - Number(months) * 30 * 86400;
+  return !!entry?.submissions.some(s => {
+    if (s.creationTimeSeconds < cutoff || s.creationTimeSeconds > now) return false;
+    const contestId = s.problem.contestId ?? 0;
+    const inContest = isOriginalContestSubmission(s, contests.get(contestId));
+    if (source === 'contest') return inContest;
+    if (source === 'practice') return !inContest;
+    if (source === 'rated') return inContest && rated.has(contestId);
+    if (source === 'unrated') return inContest && !rated.has(contestId);
+    return true;
+  });
 }
 export function buildPersonalProblems(submissions: readonly CodeforcesSubmission[], contests: ReadonlyMap<number, CodeforcesContest>): Map<string, PersonalProblem> {
   const result = new Map<string, PersonalProblem>();
@@ -46,9 +66,7 @@ export function buildPersonalProblems(submissions: readonly CodeforcesSubmission
       result.set(key, entry);
     }
     const contest = contests.get(id);
-    const inContest = !!contest && Number.isFinite(contest.startTimeSeconds) && contest.durationSeconds > 0 &&
-      s.creationTimeSeconds >= contest.startTimeSeconds && s.creationTimeSeconds <= contest.startTimeSeconds + contest.durationSeconds &&
-      (!s.author?.participantType || ['CONTESTANT', 'OUT_OF_COMPETITION'].includes(s.author.participantType));
+    const inContest = isOriginalContestSubmission(s, contest);
     entry.submissions.push(s);
     if (s.verdict === 'OK') entry.solved = true;
     if (inContest) {
@@ -92,7 +110,7 @@ export function filterArchive(archive: readonly ArchiveProblem[], personal: Read
       if (a.rating == null || b.rating == null) return Number(a.rating == null) - Number(b.rating == null) || newest(a,b);
       return (filters.sort === 'rating-asc' ? a.rating - b.rating : b.rating - a.rating) || newest(a,b);
     }
-    if (filters.sort === 'solved-count') return (b.solvedCount ?? -1) - (a.solvedCount ?? -1) || newest(a,b);
+    if (filters.sort === 'solved-count' || filters.sort === 'solved-count-asc') return (filters.sort === 'solved-count' ? 1 : -1) * ((b.solvedCount ?? -1) - (a.solvedCount ?? -1)) || newest(a,b);
     return newest(a,b);
   });
 }
@@ -111,4 +129,22 @@ export function parseArchive(value: unknown): ArchiveProblem[] {
     unique.set(key, { ...p, contestId: p.contestId!, solvedCount: counts.get(key) ?? null });
   }
   return [...unique.values()];
+}
+
+/* Codeforces applies difficulty and selected topics through its tags query. */
+export function readNativeArchiveFilters(search: string, hideSolved: boolean, orTags: boolean): Partial<ArchiveFilters> {
+  const query = new URLSearchParams(search);
+  const tokens = query.getAll('tags').flatMap(value => value.split(/[,;]/)).map(t => t.trim()).filter(Boolean);
+  const ratings = tokens.find(t => /^\d+-\d+$/.test(t));
+  const [minRating, maxRating] = ratings?.split('-') ?? ['', ''];
+  const order = (query.get('order') ?? '').toUpperCase();
+  const sort = order.includes('RATING') ? (order.includes('DESC') ? 'rating-desc' : 'rating-asc')
+    : order.includes('SOLVED') ? (order.includes('ASC') ? 'solved-count-asc' : 'solved-count') : 'newest';
+  return {
+    minRating, maxRating,
+    include: tokens.filter(t => t !== ratings),
+    match: orTags || /^(true|on|1)$/i.test(query.get('combineTagsByOr') ?? query.get('tagsByOr') ?? '') ? 'any' : 'all',
+    status: hideSolved || /^(true|on|1)$/i.test(query.get('hideSolved') ?? '') ? 'unsolved' : 'all',
+    sort,
+  };
 }

@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
-import { buildPersonalProblems, chooseUnsolved, DEFAULT_ARCHIVE_FILTERS, filterArchive, parseArchive, personalStatus, type ArchiveProblem } from '../src/domain/problemset.ts';
-import { findProblemsetTable, mountProblemsetHost, nativeProblemRows } from '../src/content/problemsetMount.ts';
+import { buildPersonalProblems, chooseUnsolved, DEFAULT_ARCHIVE_FILTERS, filterArchive, parseArchive, personalStatus, readNativeArchiveFilters, type ArchiveProblem } from '../src/domain/problemset.ts';
+import { findProblemsetTable, mountProblemsetHost, nativeProblemRows, makeArchiveRow } from '../src/content/problemsetMount.ts';
 import type { CodeforcesSubmission, CodeforcesContest } from '../src/types/codeforces.ts';
 
 const contests = new Map<number, CodeforcesContest>([
@@ -58,13 +58,13 @@ test('archive parser joins solved counts by canonical key and rejects missing ca
   assert.throws(() => parseArchive({problems:[]}));
 });
 test('mount is restricted to native archive routes, preserves rows and does not duplicate host', () => {
-  const dom = new JSDOM('<div id="sidebar"></div><div id="pageContent"><table class="problems"><tr><th>ID</th></tr><tr><td class="id"><a href="/problemset/problem/100/C1">100C1</a></td><td><a href="/problemset/submit">Submit</a></td></tr></table></div>',{url:'https://codeforces.com/problemset/page/2'});
+  const dom = new JSDOM('<div id="sidebar"><div class="roundbox" id="filter"><div class="caption">→ Filter Problems</div><form action="/problemset"></form></div></div><div id="pageContent"><table class="problems"><tr><th>ID</th></tr><tr><td class="id"><a href="/problemset/problem/100/C1">100C1</a></td><td><a href="/problemset/submit">Submit</a></td></tr></table></div>',{url:'https://codeforces.com/problemset/page/2'});
   const doc = dom.window.document;
   const table = findProblemsetTable(doc,'/problemset/page/2')!;
   assert.ok(table);
   assert.deepEqual(nativeProblemRows(table).map(r => r.key), ['100-C1']);
   assert.equal(findProblemsetTable(doc,'/problemset/problem/100/C1'),null);
-  assert.equal(mountProblemsetHost(table,doc)?.parentElement?.id,'sidebar');
+  assert.equal(mountProblemsetHost(table,doc)?.parentElement?.id,'filter');
   assert.equal(mountProblemsetHost(table,doc),null);
   assert.ok(table.querySelector('a[href="/problemset/submit"]'));
   dom.window.close();
@@ -75,4 +75,54 @@ test('random picks and filters can reach beyond the first page', () => {
   const matched = filterArchive(large,new Map(),contests,DEFAULT_ARCHIVE_FILTERS);
   assert.equal(matched.length,125);
   assert.equal(chooseUnsolved(matched,new Map(),() => 0.999)?.contestId,1000);
+});
+
+test('native filters combine tags, difficulty, sorting, and solved preferences', () => {
+  const native = readNativeArchiveFilters('?tags=dp,graphs,1500-1800&order=BY_RATING_ASC', true, true);
+  assert.equal(native.status, 'unsolved');
+  assert.equal(native.sort, 'rating-asc');
+  assert.equal(native.match, 'any');
+  assert.deepEqual(native.include, ['dp','graphs']);
+  assert.equal(native.minRating, '1500');
+  assert.equal(native.maxRating, '1800');
+  const filtered = filterArchive(archive, personal, contests, {...DEFAULT_ARCHIVE_FILTERS, ...native});
+  assert.deepEqual(filtered.map(p => p.index), ['D','E']);
+});
+
+test('archive rows follow the native table column structure and never clone stale actions', () => {
+  const dom = new JSDOM(`<table class="problems"><tr><th>ID</th><th>Title</th><th>Actions</th><th>Rating</th><th>Solved</th></tr><tr><td class="id accepted-problem"><a href="/problemset/problem/100/A">100A</a></td><td><a href="/problemset/problem/100/A">Old</a></td><td><a href="/problemset/submit?problemCode=100A">Submit</a></td><td><span class="ProblemRating">800</span></td><td><a href="/problemset/status/100/problem/A">100</a></td></tr></table>`, {url:'https://codeforces.com/problemset'});
+  const table = dom.window.document.querySelector('table')!;
+  const row = makeArchiveRow(table,table.rows[1],archive[3],true);
+  assert.equal(row.cells.length,5);
+  assert.equal(row.cells[1].textContent,'E');
+  assert.equal(row.cells[3].textContent,'1700');
+  assert.ok(row.querySelector('a[href="/problemset/status/200/problem/E"]'));
+  assert.equal(row.querySelector('a[href*="100A"]'),null);
+  assert.equal(row.cells[0].classList.contains('accepted-problem'),false);
+  assert.equal(dom.window.document.querySelectorAll('table').length,1);
+  dom.window.close();
+});
+
+test('public archive is reused within TTL and refreshed after expiration', async () => {
+  const { loadProblemArchive } = await import('../src/services/problemArchiveCache.ts');
+  const dom = new JSDOM('', {url:'https://codeforces.com/problemset'});
+  const storage = dom.window.sessionStorage;
+  let calls = 0;
+  const fetch = async () => {calls++; return archive;};
+  await loadProblemArchive(fetch,storage,1000);
+  assert.equal((await loadProblemArchive(fetch,storage,2000)).length,archive.length);
+  assert.equal(calls,1);
+  await loadProblemArchive(fetch,storage,1000+15*60_000);
+  assert.equal(calls,2);
+  dom.window.close();
+});
+
+test('activity and period filter only matching submissions with all-time personal statuses', async () => {
+  const { matchesAttemptScope } = await import('../src/domain/problemset.ts');
+  const rated = new Set([100]);
+  assert.equal(matchesAttemptScope(personal.get('100-C1'), contests, rated, 'rated', 'all', 6000), true);
+  assert.equal(matchesAttemptScope(personal.get('200-E'), contests, rated, 'contest', 'all', 6000), false);
+  assert.equal(matchesAttemptScope(personal.get('200-E'), contests, rated, 'practice', 'all', 6000), true);
+  assert.equal(matchesAttemptScope(personal.get('100-A'), contests, rated, 'all', '1', 4_000_000), false);
+  assert.equal(matchesAttemptScope(undefined, contests, rated, 'all', 'all', 6000), true);
 });

@@ -7,16 +7,12 @@ third-party server. Its only network requests go to codeforces.com, the site
 you are already using. Everything below happens directly between your browser
 and codeforces.com.
 
-## Performance panel (always on, no login required)
+## Timings panel (always on, no login required)
 
-When you open Performance on a Codeforces profile, the extension reads publicly available data —
-the Codeforces public API (`user.status`, `user.rating`, `contest.list`) —
-to compute and display contest performance statistics. For the Solved by column
-of the Problems box it also reads the public `problemset.problems` method, and
-keeps only the number of users who solved each problem in `localStorage`,
-fetching it again when the stored copy is older than 24 hours. This
-requires no login and no authentication of any kind. The last Performance tab,
-profile filters, and sidebar boxes' open state are saved in `localStorage`.
+When you open Timings on a Codeforces profile, the extension reads publicly
+available data — the Codeforces public API (`user.status`, `user.rating`,
+`contest.list`) — to compute contest performance statistics.
+Profile filters and sidebar boxes' open state are saved in `localStorage`.
 The toolbar's visibility switches for Problem Clock, Online Friends, and Friends
 submissions are saved locally in the extension's browser storage.
 The extension also caches the public contest list in `localStorage` for 15
@@ -27,15 +23,15 @@ Countdown alerts save the problem key, page URL, and deadline in the extension's
 browser storage. The notification and chime run locally. Chrome asks for permission
 when you enable desktop timer alerts in the toolbar popup.
 
-## Personal problemset (on demand)
+## Problemset enhancements (on demand)
 
-When you click Show my submissions on the Codeforces problemset, the extension
-reads your logged-in handle from the Codeforces page header and loads public
-submission history (`user.status`) and contest metadata (`contest.list`).
-Search full archive additionally loads `problemset.problems`. The submission
-history and archive are kept in page memory only. The existing public contest
-list cache is reused. No authentication tokens, additional permissions, or
-third-party requests are involved.
+When you click Show personal stats in the native Codeforces problemset filter,
+the extension reads your logged-in handle from the page header and loads public
+submission history (`user.status`), rating history (`user.rating`), contest metadata (`contest.list`) and the
+public problem archive (`problemset.problems`). Submission history stays in page memory; public archive metadata is cached in
+sessionStorage for 15 minutes. The existing public contest list cache is reused. The opt-in
+choice and extra filters are saved in sessionStorage, per handle, in the tab.
+No authentication tokens, additional permissions, or third-party requests are involved.
 
 ## Online Friends panel (on by default, can be turned off)
 
@@ -123,7 +119,7 @@ can see them the way it sees any page you load.
 
 ## Opening a submission's source code
 
-In the Friends submissions list and in the profile page's Problems box, you can
+In the Friends submissions list, profile Timings panel and problemset submissions column, you can
 open a submission to read its source code in the page. Only when you do, the
 extension loads that submission's page on codeforces.com
 (`https://codeforces.com/contest/<contest>/submission/<id>`, or `/gym/` for gym

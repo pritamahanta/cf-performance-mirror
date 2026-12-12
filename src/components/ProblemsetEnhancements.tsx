@@ -1,124 +1,190 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ALL_CF_TAGS } from '../domain/friction';
-import { buildPersonalProblems, chooseUnsolved, DEFAULT_ARCHIVE_FILTERS, filterArchive, personalStatus, problemKey, type ArchiveFilters, type ArchiveProblem, type PersonalProblem } from '../domain/problemset';
-import { nativeProblemRows } from '../content/problemsetMount';
-import { fetchContests, fetchProblemArchive, fetchUserSubmissions, UserFacingError } from '../services/codeforcesApi';
+import { buildPersonalProblems, chooseUnsolved, DEFAULT_ARCHIVE_FILTERS, filterArchive, personalStatus, problemKey, readNativeArchiveFilters, matchesAttemptScope, type AttemptSource, type ArchiveFilters, type ArchiveProblem, type PersonalProblem } from '../domain/problemset';
+import { makeArchiveRow, nativeProblemRows } from '../content/problemsetMount';
+import { fetchContests, fetchProblemArchive, fetchUserSubmissions, fetchUserRating, UserFacingError } from '../services/codeforcesApi';
 import { useTheme } from '../hooks/useTheme';
+import { loadProblemArchive } from '../services/problemArchiveCache';
 import type { CodeforcesContest, CodeforcesSubmission } from '../types/codeforces';
 import { SubmissionPopup, type SubmissionVerdicts } from './friction/SubmissionPopup';
 
 const PAGE_SIZE = 50;
 const STATUS_LABEL = { untouched: 'Untouched', attempted: 'Attempted', solved: 'Solved', upsolved: 'Upsolved' };
-type Dataset = { personal: Map<string, PersonalProblem>; contests: Map<number, CodeforcesContest> };
+type Dataset = { personal: Map<string, PersonalProblem>; contests: Map<number, CodeforcesContest>; archive: ArchiveProblem[]; rated: Set<number> };
 type Popup = { anchor: HTMLElement; submissions: CodeforcesSubmission[] };
 type NativeCell = { cell: HTMLElement; key: string };
-const emptyPersonal = new Map<string, PersonalProblem>();
+type PersonalFilters = Pick<ArchiveFilters, 'status' | 'division' | 'positions' | 'minErrors' | 'exclude'> & { errorsFirst: boolean; hideRating: boolean; source: AttemptSource; months: string };
+const defaults: PersonalFilters = { status: 'all', division: 'all', positions: '', minErrors: 0, exclude: [], errorsFirst: false, hideRating: false, source: 'all', months: 'all' };
 
-function problemUrl(p: ArchiveProblem) { return `/problemset/problem/${p.contestId}/${p.index}`; }
-
-function TagSelector({ title, values, onChange }: { title: string; values: string[]; onChange: (tags: string[]) => void }) {
-  return <div className="cfpm-ps-field">
-    <label>{title}<select value="" onChange={e => { if (e.target.value) onChange([...values, e.target.value]); }}>
-      <option value="">Add topic…</option>
-      {ALL_CF_TAGS.filter(t => !values.includes(t)).map(t => <option key={t}>{t}</option>)}
-    </select></label>
-    {values.map(t => <button key={t} type="button" className="cfpm-ps-chip" onClick={() => onChange(values.filter(x => x !== t))} aria-label={`Remove ${t} from ${title}`}>{t} ×</button>)}
-  </div>;
+function storageKey(handle: string | null) { return `cfpm:problemset:filters:${handle?.toLowerCase() ?? ''}`; }
+function readSaved(handle: string | null): { enabled: boolean; filters: PersonalFilters } {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(storageKey(handle)) ?? 'null');
+    return { enabled: !!saved?.enabled, filters: { ...defaults, ...saved?.filters } };
+  } catch { return { enabled: false, filters: defaults }; }
+}
+function save(handle: string | null, enabled: boolean, filters: PersonalFilters) {
+  try { sessionStorage.setItem(storageKey(handle), JSON.stringify({ enabled, filters })); } catch { /* optional preference */ }
+}
+function checkboxByLabel(pattern: RegExp): boolean | undefined {
+  const inputs = Array.from(document.querySelectorAll<HTMLInputElement>('#sidebar input[type=checkbox]'));
+  const input = inputs.find(i => {
+    if (i.closest('#cfpm-problemset')) return false;
+    return pattern.test([i.name, i.id, ...Array.from(i.labels ?? []).map(l => l.textContent), i.parentElement?.textContent].join(' '));
+  });
+  return input?.checked;
+}
+function nativeState() {
+  return {
+    filters: readNativeArchiveFilters(location.search,
+      checkboxByLabel(/hide.?solved|скрывать реш[её]нные/i) ?? false,
+      checkboxByLabel(/combine.*(?:or|или)|tagsbyor|объединять.*или/i) ?? false),
+    hideUnsolvedTags: checkboxByLabel(/show.?tags|show tags for unsolved|показывать.*теги/i) === false,
+  };
 }
 
 export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElement; handle: string | null }) {
   const theme = useTheme();
+  const [saved] = useState(() => readSaved(handle));
   const [data, setData] = useState<Dataset | null>(null);
-  const [archive, setArchive] = useState<ArchiveProblem[] | null>(null);
   const [loading, setLoading] = useState(false);
-  const [archiveLoading, setArchiveLoading] = useState(false);
   const [error, setError] = useState('');
-  const [enhanced, setEnhanced] = useState(false);
-  const [filters, setFilters] = useState<ArchiveFilters>(DEFAULT_ARCHIVE_FILTERS);
-  const [hideRating, setHideRating] = useState(false);
-  const [hideTags, setHideTags] = useState(false);
+  const [draft, setDraft] = useState<PersonalFilters>(saved.filters);
+  const [filters, setFilters] = useState<PersonalFilters>(saved.filters);
+  const [native, setNative] = useState(nativeState);
   const [page, setPage] = useState(0);
   const [cells, setCells] = useState<NativeCell[]>([]);
-  const [archiveHost, setArchiveHost] = useState<HTMLElement | null>(null);
+  const [paginationHost, setPaginationHost] = useState<HTMLElement | null>(null);
   const [popup, setPopup] = useState<Popup | null>(null);
   const closePopup = useCallback(() => setPopup(null), []);
-  const personal = data?.personal ?? emptyPersonal;
+  const originals = useMemo(() => nativeProblemRows(table).map(r => ({ ...r, parent: r.row.parentNode!, next: r.row.nextSibling })), [table]);
 
   async function loadPersonal() {
     if (!handle || loading) return;
     setLoading(true); setError(''); closePopup();
     try {
-      const [submissions, contestList] = await Promise.all([fetchUserSubmissions(handle), fetchContests()]);
+      const [submissions, contestList, archive, ratingHistory] = await Promise.all([fetchUserSubmissions(handle), fetchContests(), loadProblemArchive(fetchProblemArchive, (() => { try { return sessionStorage; } catch { return undefined; } })()), fetchUserRating(handle)]);
       const contests = new Map(contestList.map(c => [c.id, c]));
-      setData({ personal: buildPersonalProblems(submissions, contests), contests });
+      setData({ personal: buildPersonalProblems(submissions, contests), contests, archive, rated: new Set(ratingHistory.map(r => r.contestId)) });
+      save(handle, true, filters);
     } catch (e) {
-      setError(e instanceof UserFacingError ? e.message : 'Could not load submission history. Please retry.');
+      setError(e instanceof UserFacingError ? e.message : 'Could not load problemset data. Please retry.');
     } finally { setLoading(false); }
   }
+  useEffect(() => { if (saved.enabled && handle) void loadPersonal(); }, []);
+  useEffect(() => {
+    // Native settings may change through an AJAX checkbox; native tag/rating
+    // filters and header sorting normally navigate and remount the extension.
+    const sidebar = document.getElementById('sidebar');
+    const update = (e: Event) => {
+      if ((e.target as Element | null)?.closest('#cfpm-problemset')) return;
+      setNative(nativeState()); setPage(0); closePopup();
+    };
+    sidebar?.addEventListener('change', update);
+    return () => sidebar?.removeEventListener('change', update);
+  }, [closePopup]);
 
-  async function openArchive() {
-    if (!data || archiveLoading) return;
-    setError('');
-    closePopup();
-    if (archive) { setEnhanced(true); return; }
-    setArchiveLoading(true);
-    try {
-      setArchive(await fetchProblemArchive());
-      setEnhanced(true);
-    } catch (e) {
-      setError(e instanceof UserFacingError ? e.message : 'Could not load the full problemset. Please retry.');
-    } finally { setArchiveLoading(false); }
-  }
-
-  // Native rows stay in place; only one personal-data column is appended.
   useEffect(() => {
     if (!data) return;
-    const rows = nativeProblemRows(table);
-    if (!rows.length) return;
-    const header = Array.from(table.rows).find(r => r.querySelector('th')) ?? (table.rows[0] !== rows[0].row ? table.rows[0] : undefined);
-    const label = header?.appendChild(document.createElement('th'));
-    if (label) { label.textContent = 'My submissions'; label.scope = 'col'; label.className = 'cfpm-ps-native-cell'; }
-    const next = rows.map(({ row, key }) => {
-      const cell = row.insertCell();
-      cell.className = 'cfpm-ps-native-cell';
-      return { cell, key };
-    });
-    setCells(next);
-    return () => { label?.remove(); next.forEach(({ cell }) => cell.remove()); };
-  }, [table, !!data]);
-
-  useEffect(() => {
-    if (!enhanced) return;
-    const native = table.closest<HTMLElement>('.datatable') ?? table;
-    const host = document.createElement('div');
-    host.className = 'cfpm-ps-results';
-    native.after(host);
-    const content = table.closest('#pageContent') ?? native.parentElement;
-    const pagination = Array.from(content?.querySelectorAll<HTMLElement>('.pagination') ?? []);
-    const hidden = [native, ...pagination].map(el => ({ el, previous: el.hidden }));
-    hidden.forEach(({ el }) => { el.hidden = true; el.classList.add('cfpm-ps-hidden'); });
-    setArchiveHost(host);
-    return () => {
-      host.remove();
-      hidden.forEach(({ el, previous }) => { el.hidden = previous; el.classList.remove('cfpm-ps-hidden'); });
-      setArchiveHost(null); closePopup();
+    const nativeBox = document.getElementById('cfpm-problemset')?.parentElement;
+    // Save current extra controls before the native Apply action navigates.
+    const remember = (e: Event) => {
+      if ((e.target as Element | null)?.closest('#cfpm-problemset')) return;
+      if (e.type === 'submit' || (e.target as Element | null)?.closest('button, input[type=submit], input[type=button]')) save(handle, true, draft);
     };
-  }, [table, enhanced, closePopup]);
+    nativeBox?.addEventListener('submit', remember, true);
+    nativeBox?.addEventListener('click', remember, true);
+    return () => {
+      nativeBox?.removeEventListener('submit', remember, true);
+      nativeBox?.removeEventListener('click', remember, true);
+    };
+  }, [data, draft, handle]);
 
-  const matched = useMemo(() => archive && data ? filterArchive(archive, personal, data.contests, filters) : [], [archive, data, personal, filters]);
-  const progress = useMemo(() => matched.reduce((totals, p) => {
-    const entry = personal.get(problemKey(p.contestId, p.index));
+  const custom = filters.status !== 'all' || filters.division !== 'all' || !!filters.positions.trim() || filters.minErrors > 0 || filters.exclude.length > 0 || filters.errorsFirst || filters.source !== 'all' || filters.months !== 'all';
+  const matched = useMemo(() => {
+    if (!data) return [];
+    const nativeFilters = native.filters;
+    // First apply native filters, then intersect personal filters so that
+    // native hide-solved is never accidentally overridden by personal status.
+    const base = filterArchive(data.archive, data.personal, data.contests, { ...DEFAULT_ARCHIVE_FILTERS, ...nativeFilters });
+    return filterArchive(base.filter(p => matchesAttemptScope(data.personal.get(problemKey(p.contestId, p.index)), data.contests, data.rated, filters.source, filters.months)), data.personal, data.contests, {
+      ...DEFAULT_ARCHIVE_FILTERS, ...filters,
+      sort: filters.errorsFirst ? 'errors' : nativeFilters.sort ?? 'newest',
+    });
+  }, [data, native, filters]);
+  const progress = useMemo(() => matched.reduce((totals,p) => {
+    const entry = data?.personal.get(problemKey(p.contestId,p.index));
     if (entry?.solved) totals.solved++;
     else if (entry) totals.attempted++;
     else totals.untouched++;
     return totals;
-  }, { solved: 0, attempted: 0, untouched: 0 }), [matched, personal]);
+  }, { solved: 0, attempted: 0, untouched: 0 }), [matched, data]);
   const pageCount = Math.max(1, Math.ceil(matched.length / PAGE_SIZE));
   const actualPage = Math.min(page, pageCount - 1);
-  const randomAvailable = matched.length > progress.solved;
-  function patch<K extends keyof ArchiveFilters>(key: K, value: ArchiveFilters[K]) {
-    closePopup(); setPage(0); setFilters(f => ({ ...f, [key]: value }));
+
+  useLayoutEffect(() => {
+    if (!data || !originals.length) return;
+    const template = originals[0].row;
+    const header = Array.from(table.rows).find(r => r.querySelector('th')) ?? (table.rows[0] !== template ? table.rows[0] : undefined);
+    const label = header?.appendChild(document.createElement('th'));
+    if (label) { label.textContent = 'My submissions'; label.scope = 'col'; label.className = 'cfpm-ps-native-cell'; }
+    const inserted: HTMLTableRowElement[] = [];
+    const parent = originals[0].parent;
+    const originalMap = new Map(originals.map(r => [r.key, r.row]));
+    let rows: { row: HTMLTableRowElement; key: string }[] = originals;
+    if (custom) {
+      originals.forEach(r => r.row.remove());
+      rows = matched.slice(actualPage * PAGE_SIZE, (actualPage + 1) * PAGE_SIZE).map(p => {
+        const key = problemKey(p.contestId,p.index);
+        const row = originalMap.get(key) ?? makeArchiveRow(table, template, p, native.hideUnsolvedTags && !data.personal.get(key)?.solved);
+        if (!originalMap.has(key)) inserted.push(row);
+        parent.appendChild(row);
+        return { row, key };
+      });
+      if (!rows.length) {
+        const empty = document.createElement('tr');
+        const cell = empty.insertCell(); cell.colSpan = template.cells.length + 1; cell.textContent = 'No matching problems.'; parent.appendChild(empty); inserted.push(empty);
+      }
+    }
+    const next = rows.map(({ row, key }) => {
+      const cell = row.insertCell(); cell.className = 'cfpm-ps-native-cell'; return { cell, key };
+    });
+    table.classList.toggle('cfpm-ps-hide-rating', filters.hideRating);
+    setCells(next);
+    return () => {
+      label?.remove(); next.forEach(({ cell }) => cell.remove());
+      inserted.forEach(row => row.remove());
+      if (custom) {
+        // Restore precise native row order and even native event handlers.
+        for (const r of originals.slice().reverse()) r.parent.insertBefore(r.row, r.next?.parentNode === r.parent ? r.next : null);
+      }
+      table.classList.remove('cfpm-ps-hide-rating');
+    };
+  }, [data, table, originals, custom, matched, actualPage, native.hideUnsolvedTags, filters.hideRating]);
+
+  useLayoutEffect(() => {
+    if (!data || !custom) return;
+    const content = table.closest('#pageContent') ?? table.parentElement;
+    const paginations = Array.from(content?.querySelectorAll<HTMLElement>('.pagination') ?? []).filter(p => !p.closest('#sidebar'));
+    const host = document.createElement('div'); host.className = 'cfpm-ps-pagination';
+    const originalChildren = paginations.flatMap(p => Array.from(p.children) as HTMLElement[]);
+    const hidden = originalChildren.map(el => ({ el, previous: el.hidden }));
+    hidden.forEach(({ el }) => { el.hidden = true; el.classList.add('cfpm-ps-hidden'); });
+    if (paginations.length) paginations[paginations.length - 1].appendChild(host);
+    else (table.closest('.datatable') ?? table).after(host);
+    setPaginationHost(host);
+    return () => {
+      host.remove(); hidden.forEach(({ el, previous }) => { el.hidden = previous; el.classList.remove('cfpm-ps-hidden'); });
+      setPaginationHost(null);
+    };
+  }, [data, custom, table]);
+
+  function change<K extends keyof PersonalFilters>(key: K, value: PersonalFilters[K]) {
+    setDraft(f => ({ ...f, [key]: value }));
+  }
+  function apply(next: PersonalFilters) {
+    closePopup(); setPage(0); setFilters(next); setDraft(next); save(handle, true, next);
   }
   function submissionCell(entry?: PersonalProblem) {
     const status = personalStatus(entry);
@@ -138,61 +204,45 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
   const popupProblem = popup?.submissions[0]?.problem;
 
   return <>
-    <div className="roundbox cfpm-ps-box" style={{ color: theme.text, borderColor: theme.border }}>
-      <div className="caption">→ Personal problemset</div>
-      <div className="cfpm-ps-controls">
-        {!handle ? <p>Log in to Codeforces to see your submission history.</p> : <>
-          {!data && <button type="button" disabled={loading} onClick={() => void loadPersonal()}>{loading ? 'Loading history…' : 'Show my submissions'}</button>}
-          {data && <>
-            <small>Showing history for {handle}</small>
-            <button type="button" disabled={loading || archiveLoading} onClick={() => void loadPersonal()}>{loading ? 'Refreshing…' : 'Refresh history'}</button>
-            <button type="button" disabled={archiveLoading} onClick={() => enhanced ? setEnhanced(false) : void openArchive()}>{archiveLoading ? 'Loading full archive…' : enhanced ? 'Back to Codeforces filters' : 'Search full archive'}</button>
-          </>}
-          {error && <p role="alert">{error}</p>}
-          {enhanced && <>
-            <small>Full archive mode uses the filters below, independently of the native filters.</small>
-            <label>Status<select value={filters.status} onChange={e => patch('status', e.target.value as ArchiveFilters['status'])}>
-              <option value="all">All problems</option><option value="attempted">Previously submitted</option><option value="attempted-unsolved">Attempted but unsolved</option><option value="pending">Pending upsolves</option><option value="solved">Solved (including upsolved)</option><option value="unsolved">Unsolved</option><option value="upsolved">Upsolved</option><option value="untouched">Untouched</option>
-            </select></label>
-            <label>Contest division<select value={filters.division} onChange={e => patch('division', e.target.value as ArchiveFilters['division'])}>
-              <option value="all">All divisions</option><option value="Div1">Div. 1</option><option value="Div2">Div. 2 / Educational</option><option value="Div3">Div. 3</option><option value="Div4">Div. 4</option><option value="Div1+Div2">Combined / Global</option><option value="Other">Other</option>
-            </select></label>
-            <label>Problem positions<input value={filters.positions} placeholder="C, D, E2" onChange={e => patch('positions', e.target.value)} /></label>
-            <label>Minimum wrong attempts<input type="number" min={0} step={1} value={filters.minErrors} onChange={e => patch('minErrors', Math.max(0, Math.floor(Number(e.target.value) || 0)))} /></label>
-            <div className="cfpm-ps-rating-range"><label>Min rating<input type="number" min={800} step={100} value={filters.minRating} onChange={e => patch('minRating', e.target.value)} /></label><label>Max rating<input type="number" min={800} step={100} value={filters.maxRating} onChange={e => patch('maxRating', e.target.value)} /></label></div>
-            <TagSelector title="Include topics" values={filters.include} onChange={v => patch('include', v)} />
-            <label>Match included topics<select value={filters.match} onChange={e => patch('match', e.target.value as ArchiveFilters['match'])}><option value="all">All</option><option value="any">Any</option></select></label>
-            <TagSelector title="Exclude topics" values={filters.exclude} onChange={v => patch('exclude', v)} />
-            <label>Sort by<select value={filters.sort} onChange={e => patch('sort', e.target.value as ArchiveFilters['sort'])}><option value="newest">Newest</option><option value="errors">Wrong attempts</option><option value="rating-asc">Rating (low to high)</option><option value="rating-desc">Rating (high to low)</option><option value="solved-count">Most solved</option></select></label>
-            <label className="cfpm-ps-check"><input type="checkbox" checked={hideRating} onChange={e => setHideRating(e.target.checked)} /> Hide difficulty</label>
-            <label className="cfpm-ps-check"><input type="checkbox" checked={hideTags} onChange={e => setHideTags(e.target.checked)} /> Hide topics</label>
-            <button type="button" onClick={() => { setFilters(DEFAULT_ARCHIVE_FILTERS); setPage(0); closePopup(); }}>Reset filters</button>
-            <button type="button" disabled={!randomAvailable} onClick={() => { const p = chooseUnsolved(matched, personal); if (p) window.location.assign(problemUrl(p)); }}>Random unsolved problem</button>
-          </>}
+    <div className="cfpm-ps-controls" style={{ color: theme.text, borderColor: theme.border }}>
+      {!handle ? <small>Log in for personal submission filters.</small> : <>
+        {!data && <button type="button" disabled={loading} onClick={() => void loadPersonal()}>{loading ? 'Loading…' : 'Show personal stats'}</button>}
+        {error && <p role="alert">{error}</p>}
+        {data && <>
+          <label>Status<select value={draft.status} onChange={e => change('status', e.target.value as ArchiveFilters['status'])}>
+            <option value="all">Any status</option><option value="attempted">Previously submitted</option><option value="attempted-unsolved">Attempted but unsolved</option><option value="pending">Pending upsolves</option><option value="solved">Solved (including upsolved)</option><option value="upsolved">Upsolved</option><option value="untouched">Untouched</option>
+          </select></label>
+          <label>Contest division<select value={draft.division} onChange={e => change('division', e.target.value as ArchiveFilters['division'])}>
+            <option value="all">All divisions</option><option value="Div1">Div. 1</option><option value="Div2">Div. 2 / Educational</option><option value="Div3">Div. 3</option><option value="Div4">Div. 4</option><option value="Div1+Div2">Combined / Global</option><option value="Other">Other</option>
+          </select></label>
+          <label>Submission activity<select value={draft.source} onChange={e => change('source', e.target.value as AttemptSource)}>
+            <option value="all">All activity</option><option value="contest">Original contest</option><option value="practice">Practice / virtual</option><option value="rated">Rated contests</option><option value="unrated">Unrated contests</option>
+          </select></label>
+          <label>Submission period<select value={draft.months} onChange={e => change('months', e.target.value)}>
+            <option value="all">All time</option>{['1','3','6','12','24'].map(m => <option key={m} value={m}>Last {m} month{m === '1' ? '' : 's'}</option>)}
+          </select></label>
+          <small>Activity and period select previously submitted problems; counts and status remain all-time.</small>
+          <label>Problem positions<input value={draft.positions} placeholder="C, D, E2" onChange={e => change('positions', e.target.value)} /></label>
+          <label>Minimum wrong attempts<input type="number" min={0} step={1} value={draft.minErrors} onChange={e => change('minErrors', Math.max(0, Math.floor(Number(e.target.value) || 0)))} /></label>
+          <label>Exclude topics<select value="" onChange={e => { if (e.target.value) change('exclude', [...draft.exclude, e.target.value]); }}><option value="">Add topic…</option>{ALL_CF_TAGS.filter(t => !draft.exclude.includes(t)).map(t => <option key={t}>{t}</option>)}</select></label>
+          {draft.exclude.length > 0 && <div>{draft.exclude.map(t => <button key={t} type="button" className="cfpm-ps-chip" onClick={() => change('exclude', draft.exclude.filter(x => x !== t))}>{t} ×</button>)}</div>}
+          <label className="cfpm-ps-check"><input type="checkbox" checked={draft.errorsFirst} onChange={e => change('errorsFirst', e.target.checked)} /> Sort by wrong attempts</label>
+          <label className="cfpm-ps-check"><input type="checkbox" checked={draft.hideRating} onChange={e => change('hideRating', e.target.checked)} /> Hide difficulty</label>
+          <button type="button" onClick={() => apply(draft)}>Apply extra filters</button>
+          <button type="button" onClick={() => apply(defaults)}>Clear extra filters</button>
+          <small>{matched.length.toLocaleString()} matching · {progress.solved.toLocaleString()} solved · {progress.attempted.toLocaleString()} attempted · {progress.untouched.toLocaleString()} untouched</small>
+          <progress aria-label="Solved within matching problems" value={progress.solved} max={Math.max(1, matched.length)} />
+          <button type="button" disabled={matched.length === progress.solved} onClick={() => { const p = chooseUnsolved(matched, data.personal); if (p) location.assign(`/problemset/problem/${p.contestId}/${p.index}`); }}>Random unsolved problem</button>
+          <button type="button" disabled={loading} onClick={() => void loadPersonal()}>{loading ? 'Refreshing…' : 'Refresh history'}</button>
         </>}
-      </div>
+      </>}
     </div>
-    {!enhanced && cells.map(({ cell, key }, i) => createPortal(submissionCell(personal.get(key)), cell, key + ':' + i))}
-    {enhanced && archiveHost && createPortal(<>
-      <div className="cfpm-ps-summary" style={{ color: theme.text }}>
-        <strong>{matched.length.toLocaleString()} matching problems</strong>
-        <span>{progress.solved.toLocaleString()} solved · {matched.length ? Math.round(progress.solved / matched.length * 100) : 0}%</span>
-      </div>
-      <progress aria-label="Solved within matching problems" value={progress.solved} max={Math.max(1, matched.length)} />
-      <div className="cfpm-ps-summary"><small>{progress.attempted.toLocaleString()} attempted, unsolved · {progress.untouched.toLocaleString()} untouched</small></div>
-      <table className="cfpm-ps-table" style={{ color: theme.text, borderColor: theme.border }}>
-        <thead><tr><th>#</th><th>Problem</th>{!hideRating && <th>Rating</th>}<th>Solved by</th><th>My submissions</th></tr></thead>
-        <tbody>{matched.slice(actualPage * PAGE_SIZE, (actualPage + 1) * PAGE_SIZE).map(p => {
-          const key = problemKey(p.contestId,p.index);
-          return <tr key={key}><td><a href={problemUrl(p)}>{p.contestId}{p.index}</a></td><td><a href={problemUrl(p)}>{p.name}</a>{!hideTags && <small className="cfpm-ps-tags">{p.tags.join(', ')}</small>}</td>{!hideRating && <td>{p.rating ?? '—'}</td>}<td>{p.solvedCount ?? '—'}</td><td>{submissionCell(personal.get(key))}</td></tr>;
-        })}{!matched.length && <tr><td colSpan={hideRating ? 4 : 5}>No matching problems.</td></tr>}</tbody>
-      </table>
-      <div className="cfpm-ps-pagination">
-        <button type="button" disabled={actualPage === 0} onClick={() => { closePopup(); setPage(actualPage - 1); }}>Previous</button>
-        <span>Page {actualPage + 1} / {pageCount}</span>
-        <button type="button" disabled={actualPage + 1 >= pageCount} onClick={() => { closePopup(); setPage(actualPage + 1); }}>Next</button>
-      </div>
-    </>, archiveHost)}
+    {cells.map(({ cell, key }, i) => createPortal(submissionCell(data?.personal.get(key)), cell, key + ':' + i))}
+    {paginationHost && createPortal(<>
+      <button type="button" disabled={actualPage === 0} onClick={() => { closePopup(); setPage(actualPage - 1); }}>Previous</button>
+      <span>Page {actualPage + 1} / {pageCount}</span>
+      <button type="button" disabled={actualPage + 1 >= pageCount} onClick={() => { closePopup(); setPage(actualPage + 1); }}>Next</button>
+    </>, paginationHost)}
     {popup && popupProblem && <SubmissionPopup handle={handle ?? undefined} label="Submissions" ids={popup.submissions.map(s => s.id)} verdicts={popupVerdicts} contestId={popupProblem.contestId ?? 0} contestMap={popupContests} timingMap={new Map()} submissionDates={new Map(popup.submissions.map(s => [s.id, s.creationTimeSeconds]))} badgeBg={theme.btnBg} badgeFg={theme.text} theme={theme} crossContestSort="time" anchor={popup.anchor} problemIndex={popupProblem.index} problemName={popupProblem.name} problemContestName={data?.contests.get(popupProblem.contestId ?? 0)?.name} onClose={closePopup} />}
   </>;
 }

@@ -494,8 +494,8 @@
 #cfpm-clock-error { white-space: normal; }
 
 /* Problemset extensions stay scoped to the archive and its sidebar. */
-.cfpm-ps-box { margin-bottom: 1em; }
-.cfpm-ps-controls { display: grid; gap: 8px; padding: 10px; font-size: 12px; }
+
+.cfpm-ps-controls { display: grid; gap: 8px; padding: 10px; font-size: 12px; border-top: 1px solid; }
 .cfpm-ps-controls label { display: grid; gap: 3px; }
 .cfpm-ps-controls input:not([type=checkbox]), .cfpm-ps-controls select { width: 100%; min-width: 0; box-sizing: border-box; font: inherit; }
 .cfpm-ps-controls button, .cfpm-ps-pagination button { font: inherit; cursor: pointer; }
@@ -508,9 +508,7 @@
 .cfpm-ps-personal small, .cfpm-ps-tags { display: block; font-size: 11px; margin-top: 2px; }
 .cfpm-ps-link { border: 0; background: transparent; color: inherit; cursor: pointer; text-decoration: underline; font: inherit; padding: 0; }
 .cfpm-ps-hidden { display: none !important; }
-.cfpm-ps-results { width: 100%; }
-.cfpm-ps-summary, .cfpm-ps-pagination { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin: 8px 0; }
-.cfpm-ps-results progress { width: 100%; margin-bottom: 8px; }
-.cfpm-ps-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-.cfpm-ps-table th, .cfpm-ps-table td { border: 1px solid; border-color: inherit; padding: 7px; text-align: center; }
-.cfpm-ps-table td:nth-child(2) { text-align: left; }
+
+.cfpm-ps-pagination { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin: 8px 0; }
+ .cfpm-ps-controls progress { width: 100%; }
+.cfpm-ps-hide-rating .ProblemRating { visibility: hidden; }

@@ -13,7 +13,7 @@ Analyse your Codeforces profile — solve times, WA% by topic and problem, divis
 Analyze overall performance, solve time, failure rates, rating changes, and errors by division and time range. Track your Codeforces performance with clear insights into solve times, failure rates, rating changes, and problem-level errors, broken down by division and time range. Filter by contest type and focus on selected topics or rating ranges to quickly spot weak areas and improve efficiently, all directly on your profile page.
 
 ## How it works
-The performance panel runs entirely client-side on `codeforces.com/profile/<handle>`. When you open **Performance**, it fetches data from the public Codeforces APIs (`user.status`, `contest.list`, `user.rating`, and, in the **Problems** tab, `problemset.problems` for *Solved by*). No login needed, no server, no tracking. The public contest list is cached in `localStorage` for 15 minutes. Solved-by counts are cached there for 24 hours.
+The Timings panel runs entirely client-side on `codeforces.com/profile/<handle>`. When you open **Timings**, it fetches data from the public Codeforces APIs (`user.status`, `contest.list`, `user.rating`). No login needed, no server, no tracking. The public contest list is cached in `localStorage` for 15 minutes.
 
 The Online Friends panel is **on by default** and shows which of your Codeforces friends are online. It needs you to be logged in to Codeforces. See [Online Friends: what it does and its limits](#online-friends-what-it-does-and-its-limits) below and `PRIVACY_POLICY.md`.
 
@@ -21,27 +21,24 @@ The Friends submissions box is **on by default** and shows which of your Codefor
 
 ## How to use it (profile page)
 
-- Click **Performance** in the Codeforces profile menu. The panel first opens on **Timings** and remembers the last tab you use.
-- **Timings** shows average and median solve time, solved count, attempts and failure rate for each problem letter.
-- **Problems** lists submitted problems, with filters, sorting and the submissions behind each count.
-- Each tab has its own **category** (Div1 … Other), **time range** and **Total / Rated / Unrated** controls.
+- Click **Timings** in the Codeforces profile menu. It shows average and median solve time, solved count, attempts and failure rate for each problem letter.
+- Use the contest category, time range and Total / Rated / Unrated controls.
 - Close the panel with the ✕, by clicking outside it, or with Esc.
 
-## Personal problemset (regular Codeforces problemset)
+## Problemset enhancements
 
-- On `/problemset` and its paginated archive pages, click **Show my submissions** in the sidebar. The extension uses the logged-in Codeforces handle, loads public submission history and contest metadata, and adds a personal submissions column to the native table. Click the submission count to inspect verdicts, dates and source code.
-- **Search full archive** loads the public problem archive. This mode searches the entire archive before paginating, with personal status (including attempted-but-unsolved and pending upsolves), division, problem position, minimum unsuccessful attempts, difficulty, include/exclude topics, and sorting. The native table and pagination return unchanged when you select **Back to Codeforces filters**. Native filters are separate from full archive filters.
-- Random unsolved selection uses all matching unsolved problems, not just the current page. The progress bar measures solved problems among all matches. Difficulty and topics can be hidden in full archive mode.
-- Pending upsolves require a submission during the original contest and no accepted submission. Practice and virtual submissions are not counted as original contest attempts. Unsuccessful counts exclude testing, submitted and skipped verdicts; accepted history is based on the API's reported verdicts.
-- History and the full archive are fetched only on demand, through the shared Codeforces request queue, and retained in memory until the page is left. Refresh history after submitting. No additional browser permissions are used.
-- Profile Performance still provides the original Timings and Problems views for any public handle.
+- On the regular Codeforces problemset, click **Show personal stats** inside the existing native filter box. The extension uses the logged-in handle, loads public history, rating history, contest metadata and the problem archive, and adds a **My submissions** column to the existing list. Click counts to inspect verdicts, dates and source code.
+- Use Codeforces' native topic, difficulty, AND/OR and hide-solved controls as usual. Extra filters include status (including pending upsolves), division, problem positions, submission activity (contest, practice, rated/unrated), submission period, minimum errors, excluded topics, wrong-attempt sorting and hidden difficulty. **Apply extra filters** updates the same problem table across the full archive. Clear extra filters to restore Codeforces' native rows and pagination.
+- Native rows on the current page retain their original controls. For additional archive matches, problem links open the original Codeforces problem, where native submit and favorite actions are available.
+- Random unsolved selection and progress cover all matching results. Applied extra filters and the opt-in choice survive navigation within the tab. Submission history stays in page memory and is reloaded on navigation or Refresh history. Public archive metadata is cached in sessionStorage for 15 minutes to avoid repeated large requests.
+- Pending upsolves require a submission during the original contest and no accepted submission. Practice and virtual submissions are not counted as original contest attempts. Unsuccessful counts exclude testing, submitted and skipped verdicts. No additional browser permissions are used.
 
 ## Widget settings
 
 Click **CF Performance Mirror** in the browser toolbar or Extensions menu to turn **Problem Clock**, **Online Friends**, and **Friends’ Submissions** on or off. Changes take effect in open Codeforces tabs. Existing visibility choices are imported when Codeforces first loads after the update.
 
 ## Where it appears
-- The **Performance** menu item appears on Codeforces profile pages (URLs matching `https://codeforces.com/profile/*`).
+- The **Timings** menu item appears on Codeforces profile pages (URLs matching `https://codeforces.com/profile/*`).
 - Use the clock at the right of the problem header to start, pause, or reset it. Its settings let you choose Timer or Stopwatch and set the countdown in hours and minutes. Progress is saved per problem in the browser. Switching modes pauses the previous clock.
 - The countdown plays a chime when it finishes while the browser is open. On Chrome, turn on **Desktop timer alerts** in the toolbar popup to also get a notification. Firefox requests notification access when installing the extension. Click a notification to return to the problem. Browser and operating system audio and notification settings apply.
 - The Online Friends panel, while turned on, appears site-wide on `codeforces.com` pages that have a sidebar, not only profile pages.
@@ -94,7 +91,7 @@ Independent of Online Friends: it lists friends whether or not they are online.
 
 ## Opening a submission's source code
 
-In the Friends submissions list, in the profile Problems box, and in the personal problemset column, a submission can be opened to show its source code in the page. Only when you click one, the extension loads that submission's Codeforces page (`https://codeforces.com/contest/<id>/submission/<id>`, or `/gym/<id>/submission/<id>`) using your login session and reads the source from it. If Codeforces refuses that request with HTTP 403, it tries once more by loading the same page in a hidden frame on `codeforces.com`. If the source cannot be read (for example, Codeforces does not let you view it), the box says so and links to the submission. The source is kept in memory only (up to 25 submissions, until the Codeforces page is closed or reloaded) and is not stored on disk.
+In the Friends submissions list, the profile Timings panel, and the problemset submissions column, a submission can be opened to show its source code in the page. Only when you click one, the extension loads that submission's Codeforces page (`https://codeforces.com/contest/<id>/submission/<id>`, or `/gym/<id>/submission/<id>`) using your login session and reads the source from it. If Codeforces refuses that request with HTTP 403, it tries once more by loading the same page in a hidden frame on `codeforces.com`. If the source cannot be read (for example, Codeforces does not let you view it), the box says so and links to the submission. The source is kept in memory only (up to 25 submissions, until the Codeforces page is closed or reloaded) and is not stored on disk.
 
 ## Privacy & security 🛡️
 - No server operated by the developer, no tracking, no ads — nothing is uploaded anywhere.
