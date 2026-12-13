@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "CF Performance Mirror",
   "short_name": "CF Mirror",
-  "description": "Analyze Codeforces performance—solve time, failure rates, rating changes, errors by division/time, online friends & submissions.",
+  "description": "Track Codeforces performance, personalise problem filters, time your practice, and view online friends and their submissions.",
   "version": "1.0.18",
   "permissions": [
     "alarms",
