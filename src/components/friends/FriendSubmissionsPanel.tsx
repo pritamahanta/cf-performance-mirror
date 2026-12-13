@@ -160,9 +160,9 @@ export function FriendSubmissionsPanel({ problem }: { problem: ProblemRef }) {
               <table className="rtable">
                 <tbody>
                   <tr>
-                    <th className="left" style={{ width: '3.25em' }} title="Submissions on this problem">Subs</th>
+                    <th className="left" style={{ width: '2.25em' }} title="Submissions on this problem">Subs</th>
                     <th>User</th>
-                    <th style={{ width: '5em' }}>Rating</th>
+                    <th style={{ width: '4.25em' }}>Rating</th>
                   </tr>
 
                   {feed.rows.map((row, index) => (
