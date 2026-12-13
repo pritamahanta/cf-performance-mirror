@@ -8,7 +8,7 @@ import { ProfilePerformance } from '../src/components/ProfilePerformance.tsx';
 import { mountProblemsetHost } from '../src/content/problemsetMount.ts';
 
 test('native filter UI updates one existing table and restores original rows', async () => {
-  const dom = new JSDOM(`<div id="sidebar"><div class="roundbox" id="native-filter"><div class="caption">→ Filter Problems</div><form style="font-family:Arial;font-size:13px"><input name="tags"><label><input type="checkbox" name="hideSolved">Hide solved problems</label><input type="submit" value="Apply" style="font-family:Arial;font-size:13px;background-color:rgb(239,239,239);color:rgb(20,20,20);border:1px solid rgb(118,118,118);padding:1px 6px;border-radius:2px"></form></div></div><div id="pageContent"><div class="second-level-menu"><ul class="second-level-menu-list"><li><a href="/problemset">Problems</a></li><li><a href="/problemset/submit">Submit</a></li></ul></div><table class="problems"><tr><th>ID</th><th>Name</th><th>Actions</th><th>Rating</th><th>Solved</th></tr><tr id="native-row"><td class="id"><a href="/problemset/problem/100/A">100A</a></td><td><a href="/problemset/problem/100/A">Native A</a></td><td><button id="favorite">Star</button></td><td><span class="ProblemRating">1500</span></td><td><a href="/problemset/status/100/problem/A">1</a></td></tr></table><div class="pagination"><a id="native-next">Next</a></div></div>`, {url:'https://codeforces.com/problemset?tags=dp', pretendToBeVisual:true});
+  const dom = new JSDOM(`<div id="sidebar"><div class="roundbox" id="native-filter" style="background-color:#fff;border:1px solid #b9b9b9"><div class="caption">→ Filter Problems</div><form style="font-family:Arial;font-size:13px"><input name="tags"><label><input type="checkbox" name="hideSolved">Hide solved problems</label><input type="submit" value="Apply" style="font-family:Arial;font-size:13px;background-color:rgb(239,239,239);color:rgb(20,20,20);border:1px solid rgb(118,118,118);padding:1px 6px;border-radius:2px"></form></div></div><div id="pageContent"><div class="second-level-menu"><ul class="second-level-menu-list"><li><a href="/problemset">Problems</a></li><li><a href="/problemset/submit">Submit</a></li></ul></div><table class="problems"><tr><th>ID</th><th>Name</th><th>Actions</th><th>Rating</th><th>Solved</th></tr><tr id="native-row"><td class="id"><a href="/problemset/problem/100/A">100A</a></td><td><a href="/problemset/problem/100/A">Native A</a></td><td><button id="favorite">Star</button></td><td><span class="ProblemRating">1500</span></td><td><a href="/problemset/status/100/problem/A">1</a></td></tr></table><div class="pagination"><a id="native-next">Next</a></div></div>`, {url:'https://codeforces.com/problemset?tags=dp', pretendToBeVisual:true});
   const w = dom.window;
   const previous = new Map<string, PropertyDescriptor | undefined>();
   function setGlobal(name: string, value: unknown) {
@@ -76,13 +76,21 @@ test('native filter UI updates one existing table and restores original rows', a
 
     const status = w.document.querySelector<HTMLSelectElement>('#cfpm-ps-filter-panel select')!;
     assert.deepEqual(Array.from(status.options).map(o=>o.textContent),['All','Untouched','Touched','Unsolved','Solved']);
-    // Only Apply matches the native sidebar button; the rest of the panel
-    // retains its own styling.
+    // Main actions share the same native typography and colours. Border
+    // geometry is normalized by the shared CSS rather than copying UA borders.
     assert.equal(button('Apply').style.fontFamily,'Arial');
     assert.equal(button('Apply').style.backgroundColor,'rgb(239, 239, 239)');
-    assert.equal(button('Apply').style.width,'64px');
-    assert.equal(button('Apply').style.height,'19px');
-    assert.equal(button('Clear filters').style.color,'');
+    assert.equal(button('Apply').style.borderColor,'rgb(118, 118, 118)');
+    assert.equal(button('Apply').style.borderWidth,'');
+    for (const label of ['Clear filters','Apply','Random unsolved problem','Refresh history']) {
+      const action = button(label);
+      assert.ok(action.classList.contains('cfpm-ps-action-button'));
+      assert.equal(action.style.backgroundColor,button('Apply').style.backgroundColor);
+      assert.equal(action.style.borderColor,button('Apply').style.borderColor);
+    }
+    const filterPanel = w.document.getElementById('cfpm-ps-filter-panel')!;
+    assert.equal(filterPanel.style.background,'rgb(255, 255, 255)');
+    assert.equal(filterPanel.style.borderColor,'rgb(185, 185, 185)');
     assert.equal(w.document.querySelector<HTMLElement>('#cfpm-ps-filter-panel')!.style.fontSize,'');
     const scopeSelect = () => Array.from(w.document.querySelectorAll<HTMLLabelElement>('#cfpm-ps-filter-panel label')).find(l=>l.textContent?.startsWith('When'))?.querySelector('select');
     assert.equal(scopeSelect(),undefined);

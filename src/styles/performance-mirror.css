@@ -527,15 +527,21 @@
 .cfpm-ps-toolbar { display: flex; justify-content: flex-end; align-items: center; position: relative; }
 .cfpm-ps-trigger { display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; font: inherit; font-size: 12px; border: 1px solid; border-radius: 4px; cursor: pointer; }
 .cfpm-ps-count { display: inline-flex; align-items: center; justify-content: center; min-width: 17px; height: 17px; padding: 0 2px; box-sizing: border-box; border-radius: 9px; font-size: 10px; }
-.cfpm-ps-controls.cfpm-ps-floating { position: fixed; z-index: 10000; width: min(312px, calc(100vw - 16px)); overflow: auto; box-sizing: border-box; border: 1px solid; border-radius: 6px; padding: 12px; box-shadow: 0 6px 22px rgba(0,0,0,.14); gap: 10px; }
+.cfpm-ps-controls.cfpm-ps-floating { position: fixed; z-index: 10000; width: min(312px, calc(100vw - 16px)); overflow: auto; box-sizing: border-box; border: 1px solid; border-radius: 6px; padding: 12px; box-shadow: none; gap: 10px; }
 .cfpm-ps-field-row { display: grid; grid-template-columns: 1.2fr 1fr; gap: 8px; }
 .cfpm-ps-field-row > label { min-width: 0; }
 .cfpm-ps-section { padding-top: 6px; border-top: 1px solid rgba(128,128,128,.25); }
 .cfpm-ps-section summary { font-weight: 600; cursor: pointer; }
 .cfpm-ps-section-content { display: grid; gap: 8px; padding-top: 8px; }
 .cfpm-ps-actions { display: flex; justify-content: flex-end; align-items: center; gap: 6px; }
-.cfpm-ps-actions button { padding: 1px 10px; font-size: 13px; line-height: 15px; min-height: 19px; box-sizing: border-box; }
-.cfpm-ps-actions .cfpm-ps-apply { border: 1px solid; border-radius: 2px; min-width: 64px; }
+/* Match the native thin-bordered grey actions without relying on different
+ * browser appearance defaults for button versus input[type=submit]. */
+.cfpm-ps-controls .cfpm-ps-action-button { appearance: none; border: 1px solid; border-radius: 2px; padding: 1px 10px; font-size: 13px; line-height: 15px; min-height: 19px; box-sizing: border-box; }
+.cfpm-ps-controls .cfpm-ps-action-button:disabled { opacity: .6; }
+.cfpm-ps-controls .cfpm-ps-action-button:not(:disabled):active { filter: brightness(.94); }
+.cfpm-ps-controls .cfpm-ps-action-button:focus:not(:focus-visible) { outline: none; }
+.cfpm-ps-controls .cfpm-ps-action-button:focus-visible { outline: 1px solid currentColor; outline-offset: 2px; }
+.cfpm-ps-actions .cfpm-ps-apply { min-width: 64px; }
 
 /* Match the Problems/Submit navigation row without adding vertical space. */
 .cfpm-ps-nav-anchor { position: relative; }

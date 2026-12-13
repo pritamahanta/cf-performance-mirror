@@ -99,7 +99,12 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
   }, [closePopup]);
 
   const [open, setOpen] = useState(false);
-  const applyButtonStyle = useMemo(() => nativeApplyButtonStyle(document), [open, theme.isDark]);
+  const actionButtonStyle = useMemo(() => ({
+    backgroundColor: theme.isDark ? theme.btnBg : '#efefef',
+    color: theme.text,
+    borderColor: theme.isDark ? theme.btnBorder : '#767676',
+    ...nativeApplyButtonStyle(document),
+  }), [open, theme]);
   const panelRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [panelPosition, setPanelPosition] = useState({ top: 0, right: 8, maxHeight: 560 });
@@ -304,9 +309,9 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
         <span aria-hidden="true">▾</span>
       </button>
       {open && createPortal(<div ref={panelRef} id="cfpm-ps-filter-panel" className="cfpm-ps-controls cfpm-ps-floating"
-        style={{ color: theme.text, background: theme.dropdownBg, borderColor: theme.dropdownBorder, ...panelPosition }}>
+        style={{ color: theme.text, background: theme.bg, borderColor: theme.border, ...panelPosition }}>
         {!handle ? <small>Log in for personal submission filters.</small> : <>
-          {!data && <>{loading ? <small role="status">Loading personal filters…</small> : <button type="button" onClick={() => void loadPersonal()}>Retry loading filters</button>}</>}
+          {!data && <>{loading ? <small role="status">Loading personal filters…</small> : <button type="button" className="cfpm-ps-action-button" style={actionButtonStyle} onClick={() => void loadPersonal()}>Retry loading filters</button>}</>}
           {error && <p role="alert">{error}</p>}
           {data && <>
             <label>Status<select value={draft.status} onChange={e => setDraft(f => normalizePersonalFilterContext({ ...f, status: e.target.value as PersonalFilterStatus, statusScope: 'all' }))}>
@@ -368,8 +373,8 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
             {draftConflicts.length > 0 && <div role="alert" style={{ color: theme.waBadgeText }}>{draftConflicts.map(message => <div key={message}>{message}</div>)}</div>}
             {!draftConflicts.length && preview.length === 0 && <small>No matching problems for the selected filters.</small>}
             <div className="cfpm-ps-actions">
-              <button type="button" onClick={() => apply({ ...defaults, showSubmissions: draft.showSubmissions })}>Clear filters</button>
-              <button type="button" className="cfpm-ps-apply" disabled={draftConflicts.length > 0} style={{ backgroundColor: theme.btnBg, color: theme.text, borderColor: theme.btnBorder, ...applyButtonStyle }}
+              <button type="button" className="cfpm-ps-action-button" style={actionButtonStyle} onClick={() => apply({ ...defaults, showSubmissions: draft.showSubmissions })}>Clear filters</button>
+              <button type="button" className="cfpm-ps-action-button cfpm-ps-apply" disabled={draftConflicts.length > 0} style={actionButtonStyle}
                 onClick={() => { apply(draft); setOpen(false); triggerRef.current?.focus(); }}>Apply</button>
             </div>
             <details className="cfpm-ps-section"><summary>{showProgressBar ? 'Practice progress' : 'Matching problems'}</summary>
@@ -382,10 +387,10 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
                   </div>
                   <span className="cfpm-ps-progress-label" title={`${progress.solved} of ${preview.length} problems solved`}>{completion.label}</span>
                 </div>}
-                <button type="button" disabled={loading} onClick={() => void loadPersonal()}>{loading ? 'Refreshing…' : 'Refresh history'}</button>
+                <button type="button" className="cfpm-ps-action-button" style={actionButtonStyle} disabled={loading} onClick={() => void loadPersonal()}>{loading ? 'Refreshing…' : 'Refresh history'}</button>
               </div>
             </details>
-            {draft.status !== 'solved' && <button type="button" disabled={draftConflicts.length > 0 || preview.length === progress.solved}
+            {draft.status !== 'solved' && <button type="button" className="cfpm-ps-action-button" style={actionButtonStyle} disabled={draftConflicts.length > 0 || preview.length === progress.solved}
               title="Uses the selected filters" onClick={() => {
                 if (draftConflicts.length) return;
                 const p = chooseUnsolved(preview, data.personal);

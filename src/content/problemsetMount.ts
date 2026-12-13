@@ -50,23 +50,20 @@ export function alignProblemsetHost(table: HTMLTableElement, host: HTMLElement):
   host.style.right = `${Math.round((previous + difference) * 100) / 100}px`;
 }
 
-/* Only the Apply action uses the native sidebar button's actual appearance.
- * Other extension controls retain the previous CFPM design. */
+/* Use the native Apply control's typography and colours, but not its
+ * computed border dimensions: browsers paint input and button borders
+ * differently. The extension normalizes all footer/action borders in CSS. */
 export function nativeApplyButtonStyle(doc: Document): import('react').CSSProperties {
   const buttons = Array.from(doc.querySelectorAll<HTMLElement>('#sidebar input[type="submit"], #sidebar input[type="button"], #sidebar button'));
   const apply = buttons.find(el => /^(apply|применить)$/i.test((el.getAttribute('value') || el.textContent || '').trim()));
   if (!apply || !doc.defaultView) return {};
   const style = doc.defaultView.getComputedStyle(apply);
-  const rect = apply.getBoundingClientRect();
   return {
-    fontFamily: style.fontFamily || undefined, fontSize: style.fontSize || undefined,
-    fontWeight: style.fontWeight || undefined, lineHeight: style.lineHeight || undefined,
-    color: style.color || undefined, backgroundColor: style.backgroundColor || undefined,
-    borderWidth: style.borderWidth || undefined, borderStyle: style.borderStyle || undefined,
-    borderColor: style.borderColor || undefined, borderRadius: style.borderRadius || undefined,
-    padding: style.padding || undefined,
-    width: rect.width > 0 ? `${rect.width}px` : undefined,
-    height: rect.height > 0 ? `${rect.height}px` : undefined,
+    fontFamily: style.fontFamily || undefined,
+    fontSize: style.fontSize || undefined,
+    fontWeight: style.fontWeight || undefined,
+    color: style.color || undefined,
+    backgroundColor: style.backgroundColor || undefined,
   };
 }
 
