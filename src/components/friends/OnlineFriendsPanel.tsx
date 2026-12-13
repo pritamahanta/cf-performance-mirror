@@ -18,6 +18,7 @@ import {
 import {
   ChevronIcon,
   CfpmMark,
+  FriendColumnHeader,
   RatedHandle,
 } from './shared';
 
@@ -193,15 +194,7 @@ export function OnlineFriendsPanel() {
           <table className="rtable">
             <tbody>
               <tr>
-                <th
-                  className="left"
-                  style={{
-                    width:
-                      '2.25em',
-                  }}
-                >
-                  &nbsp;
-                </th>
+                <FriendColumnHeader kind="status" />
                 <th>
                   User
                 </th>

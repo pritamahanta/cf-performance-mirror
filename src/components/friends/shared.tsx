@@ -118,3 +118,36 @@ export function ChevronIcon() {
     </svg>
   );
 }
+
+
+/* A compact native-table header with a text alternative and no extra column width. */
+export function FriendColumnHeader({ kind }: { kind: 'submissions' | 'status' }) {
+  const submissions = kind === 'submissions';
+  const label = submissions ? 'Number of submissions' : 'Online status';
+
+  return (
+    <th className="left" scope="col" style={{ width: '2.25em' }} title={label} aria-label={label}>
+      <svg
+        width="13"
+        height="13"
+        viewBox="0 0 16 16"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        style={{ display: 'block', margin: '0 auto' }}
+        aria-hidden="true"
+      >
+        {submissions ? (
+          <path d="M14 2 2 7l5 2 2 5 5-12ZM7 9l7-7" />
+        ) : (
+          <>
+            <circle cx="8" cy="8" r="5.5" />
+            <circle cx="8" cy="8" r="1.8" fill="currentColor" stroke="none" />
+          </>
+        )}
+      </svg>
+    </th>
+  );
+}

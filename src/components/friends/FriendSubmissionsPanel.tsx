@@ -17,7 +17,7 @@ import { useFriendSubmissionsVisible } from '../../hooks/useFriendSubmissionsVis
 import { toggleFriendSubmissionsExpanded } from '../../services/storage';
 
 import { FriendSubmissionsPopup } from './FriendSubmissionsPopup';
-import { CfpmMark, ChevronIcon, RatedHandle } from './shared';
+import { CfpmMark, ChevronIcon, FriendColumnHeader, RatedHandle } from './shared';
 
 /*
  * Max height (px) of the list; longer lists scroll inside the box while
@@ -160,7 +160,7 @@ export function FriendSubmissionsPanel({ problem }: { problem: ProblemRef }) {
               <table className="rtable">
                 <tbody>
                   <tr>
-                    <th className="left" style={{ width: '2.25em' }} title="Submissions on this problem">Subs</th>
+                    <FriendColumnHeader kind="submissions" />
                     <th>User</th>
                     <th style={{ width: '4.25em' }}>Rating</th>
                   </tr>

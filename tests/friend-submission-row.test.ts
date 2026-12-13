@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { FriendColumnHeader } from '../src/components/friends/shared';
 import { FriendSubmissionListRow } from '../src/components/friends/FriendSubmissionsPanel';
 import { summarizeFriend } from '../src/domain/friendSubmissions';
 
@@ -59,5 +61,26 @@ test('Friends submissions uses Subs, User and Rating cells with the status strip
       if (value) Object.defineProperty(globalThis, key, value);
       else Reflect.deleteProperty(globalThis, key);
     }
+  }
+});
+
+
+test('compact sidebar headers use distinct accessible icons with equal widths', () => {
+  for (const [kind, label, shape] of [
+    ['submissions', 'Number of submissions', 'path'],
+    ['status', 'Online status', 'circle'],
+  ] as const) {
+    const markup = renderToStaticMarkup(createElement(FriendColumnHeader, { kind }));
+    const { window } = new JSDOM(`<table><tr>${markup}</tr></table>`);
+    try {
+      const header = window.document.querySelector('th')!;
+      assert.equal(header.getAttribute('aria-label'), label);
+      assert.equal(header.title, label);
+      assert.equal(header.scope, 'col');
+      assert.equal(header.style.width, '2.25em');
+      assert.equal(header.querySelector('svg')?.getAttribute('aria-hidden'), 'true');
+      assert.ok(header.querySelector(`svg ${shape}`));
+      assert.equal(header.textContent, '');
+    } finally { window.close(); }
   }
 });
