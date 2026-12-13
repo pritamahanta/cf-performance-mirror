@@ -6,7 +6,7 @@ import { createRoot } from 'react-dom/client';
 import { FriendSubmissionListRow } from '../src/components/friends/FriendSubmissionsPanel';
 import { summarizeFriend } from '../src/domain/friendSubmissions';
 
-test('Friends submissions uses two native cells and a right-edge solved/unsolved strip', async () => {
+test('Friends submissions uses two native cells and a left-edge solved/unsolved strip', async () => {
   const { window } = new JSDOM('<table class="rtable"><tbody></tbody></table>', { url: 'https://codeforces.com' });
   const old = new Map<string, PropertyDescriptor | undefined>();
   const globals = { window, document: window.document, IS_REACT_ACT_ENVIRONMENT: true };
@@ -32,11 +32,12 @@ test('Friends submissions uses two native cells and a right-edge solved/unsolved
     assert.equal(rows.length, 2);
     for (const [i, row] of rows.entries()) {
       assert.equal(row.cells.length, 2, 'no separate indicator column');
-      assert.equal(row.cells[0].querySelector('[role="img"]'), null);
-      const strip = row.cells[1].querySelector<HTMLElement>('.cfpm-fsubs-status-strip')!;
+      assert.equal(row.cells[1].querySelector('[role="img"]'), null);
+      const strip = row.cells[0].querySelector<HTMLElement>('.cfpm-fsubs-status-strip')!;
       assert.equal(strip.getAttribute('aria-label'), i === 0 ? 'Solved' : 'Not solved');
       assert.ok(strip.classList.contains(i === 0 ? 'solved' : 'unsolved'));
-      assert.equal(strip, row.cells[1].lastElementChild);
+      assert.equal(strip, row.cells[0].firstElementChild);
+      assert.ok(row.cells[0].classList.contains('cfpm-fsubs-status-cell'));
     }
     assert.match(rows[0].cells[0].textContent!, /winner\(self\)/);
     assert.ok(rows[0].cells[0].classList.contains('dark'));

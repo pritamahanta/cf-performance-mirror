@@ -318,14 +318,14 @@
 .cfpm-fsubs-list table.rtable { table-layout: fixed; width: 100%; }
 .cfpm-fsubs-list table.rtable td:first-child { overflow-wrap: anywhere; }
 
-/* Use the native problemset's soft solved/rejected colours on the right edge.
+/* Use the native problemset's soft solved/rejected colours on the left edge.
  * The strip is out of flow, so it cannot add a column or enlarge the row. */
-.cfpm-fsubs-list td.cfpm-fsubs-status-cell { position: relative; }
+.cfpm-fsubs-list td.cfpm-fsubs-status-cell { position: relative; padding-inline: 8px; }
 .cfpm-fsubs-status-strip {
   position: absolute;
   top: 0;
   bottom: 0;
-  right: 0;
+  left: 0;
   width: 6px;
 }
 .cfpm-fsubs-status-strip.solved { background: #d4edc9; }

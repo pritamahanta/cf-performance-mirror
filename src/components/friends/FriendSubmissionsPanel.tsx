@@ -217,7 +217,7 @@ export function FriendSubmissionsPanel({ problem }: { problem: ProblemRef }) {
   );
 }
 
-/* Right-edge problemset-style status strip, without a dedicated column. */
+/* Left-edge problemset-style status strip, without a dedicated column. */
 export function FriendSubmissionListRow({ row, dark, expanded, onOpen }: {
   row: FriendSubmissionRow;
   dark: boolean;
@@ -229,11 +229,17 @@ export function FriendSubmissionListRow({ row, dark, expanded, onOpen }: {
   const status = summary.solved ? 'Solved' : 'Not solved';
   return (
     <tr>
-      <td className={dark ? 'left dark' : 'left'}>
+      <td className={dark ? 'left dark cfpm-fsubs-status-cell' : 'left cfpm-fsubs-status-cell'}>
+        <span
+          role="img"
+          aria-label={status}
+          title={status}
+          className={`cfpm-fsubs-status-strip ${summary.solved ? 'solved' : 'unsolved'}`}
+        />
         <RatedHandle handle={row.handle} rank={row.rank} />
         {row.isSelf && <span style={SELF_LABEL_STYLE}>(self)</span>}
       </td>
-      <td className={dark ? 'cfpm-fsubs-status-cell dark' : 'cfpm-fsubs-status-cell'}>
+      <td className={dark ? 'dark' : ''}>
         <button
           type="button"
           className="cfpm-fsubs-count"
@@ -245,12 +251,6 @@ export function FriendSubmissionListRow({ row, dark, expanded, onOpen }: {
         >
           {summary.submissions.length}
         </button>
-        <span
-          role="img"
-          aria-label={status}
-          title={status}
-          className={`cfpm-fsubs-status-strip ${summary.solved ? 'solved' : 'unsolved'}`}
-        />
       </td>
     </tr>
   );
