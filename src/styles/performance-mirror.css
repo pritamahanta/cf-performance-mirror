@@ -513,7 +513,16 @@
 .cfpm-ps-hidden { display: none !important; }
 
 .cfpm-ps-pagination { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin: 8px 0; }
- .cfpm-ps-controls progress { width: 100%; }
+/* Native-sized, percentage-based practice progress in both browser engines. */
+.cfpm-ps-progress { display: flex; align-items: center; gap: 7px; --cfpm-ps-progress-color: #d32f2f; }
+.cfpm-ps-progress[data-band="orange"] { --cfpm-ps-progress-color: #e67e22; }
+.cfpm-ps-progress[data-band="yellow"] { --cfpm-ps-progress-color: #d4a017; }
+.cfpm-ps-progress[data-band="green"] { --cfpm-ps-progress-color: #2e9d57; }
+.cfpm-ps-progress-bar { flex: 1; min-width: 0; width: 100%; height: 7px; appearance: none; border: 0; border-radius: 6px; overflow: hidden; background: rgba(128,128,128,.22); accent-color: var(--cfpm-ps-progress-color); }
+.cfpm-ps-progress-bar::-webkit-progress-bar { background: rgba(128,128,128,.22); border-radius: 6px; }
+.cfpm-ps-progress-bar::-webkit-progress-value { background: var(--cfpm-ps-progress-color); border-radius: 6px; }
+.cfpm-ps-progress-bar::-moz-progress-bar { background: var(--cfpm-ps-progress-color); border-radius: 6px; }
+.cfpm-ps-progress-label { font-size: 11px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .cfpm-ps-hide-rating .ProblemRating { visibility: hidden; }
 .cfpm-ps-hide-solved-count td a[href*="/problemset/status/"] { visibility: hidden; }
 

@@ -54,6 +54,11 @@ test('native filter UI updates one existing table and restores original rows', a
     assert.equal(table.rows[1].cells.length,5);
     assert.equal(sidebar.innerHTML,sidebarMarkup);
     assert.equal(w.document.querySelectorAll('#cfpm-ps-filter-panel details[open]').length,0);
+    const initialProgress = w.document.querySelector<HTMLProgressElement>('#cfpm-ps-filter-panel progress')!;
+    assert.equal(initialProgress.getAttribute('aria-valuetext'),'0% solved');
+    assert.equal(initialProgress.parentElement?.getAttribute('data-band'),'red');
+    assert.equal(initialProgress.parentElement?.querySelector('.cfpm-ps-progress-label')?.textContent,'0%');
+
     const status = w.document.querySelector<HTMLSelectElement>('#cfpm-ps-filter-panel select')!;
     assert.deepEqual(Array.from(status.options).map(o=>o.textContent),['All','Untouched','Touched','Unsolved','Solved']);
     // Previous CFPM styling, not the native form's computed inline styles.
@@ -73,10 +78,13 @@ test('native filter UI updates one existing table and restores original rows', a
     assert.equal(control('Exclude topics'),undefined);
     const sortRating = () => control('Sort by ratings') as HTMLInputElement | undefined;
     const sortErrors = () => control('Sort by wrong attempts') as HTMLInputElement | undefined;
-    const sortDirection = () => w.document.querySelector<HTMLButtonElement>('#cfpm-ps-filter-panel .cfpm-ps-sort-direction');
+    const sortDirection = (kind:'ratings' | 'wrong attempts') => w.document.querySelector<HTMLButtonElement>(`#cfpm-ps-filter-panel .cfpm-ps-sort-direction[aria-label^="Sort by ${kind}:"]`);
+    const ratingDirection = () => sortDirection('ratings');
+    const errorDirection = () => sortDirection('wrong attempts');
     assert.equal(sortRating()?.checked,false);
     assert.equal(sortErrors()?.checked,false);
-    assert.equal(sortDirection(),null);
+    assert.equal(ratingDirection(),null);
+    assert.equal(errorDirection(),null);
     await selectValue('Include topics','dp');
     assert.ok(button('dp ×'));
     await act(async () => button('dp ×').click());
@@ -88,15 +96,33 @@ test('native filter UI updates one existing table and restores original rows', a
     await act(async () => sortErrors()!.click());
     assert.equal(sortErrors()?.checked,true);
     assert.equal(sortRating()?.checked,false);
-    assert.equal(sortDirection()?.textContent,'↓');
-    await act(async () => sortDirection()!.click());
-    assert.equal(sortDirection()?.textContent,'↑');
+    assert.equal(errorDirection()?.textContent,'↓');
+    await act(async () => errorDirection()!.click());
+    assert.equal(errorDirection()?.textContent,'↑');
     await act(async () => sortRating()!.click());
-    assert.equal(sortErrors()?.checked,false);
+    assert.equal(sortErrors()?.checked,true);
     assert.equal(sortRating()?.checked,true);
-    assert.equal(sortDirection()?.textContent,'↑');
+    assert.equal(ratingDirection()?.textContent,'↑');
+    assert.equal(errorDirection()?.textContent,'↑');
+    await act(async () => ratingDirection()!.click());
+    assert.equal(ratingDirection()?.textContent,'↓');
+    assert.equal(errorDirection()?.textContent,'↑');
+    await act(async () => errorDirection()!.click());
+    assert.equal(errorDirection()?.textContent,'↓');
     await act(async () => sortErrors()!.click());
-    await act(async () => {status.value='untouched';status.dispatchEvent(new w.Event('change',{bubbles:true}));});
+    assert.equal(errorDirection(),null);
+    assert.equal(ratingDirection()?.textContent,'↓');
+    await act(async () => sortErrors()!.click());
+    assert.equal(errorDirection()?.textContent,'↓');
+    await act(async () => button('Apply').click());
+    const bothSaved = JSON.parse(w.sessionStorage.getItem('cfpm:problemset:filters:example')!);
+    assert.equal(bothSaved.filters.ratingOrder,'desc');
+    assert.equal(bothSaved.filters.attemptOrder,'desc');
+    await act(async () => trigger.click());
+    assert.equal(ratingDirection()?.textContent,'↓');
+    assert.equal(errorDirection()?.textContent,'↓');
+    const statusBeforeUntouched = w.document.querySelector<HTMLSelectElement>('#cfpm-ps-filter-panel select')!;
+    await act(async () => {statusBeforeUntouched.value='untouched';statusBeforeUntouched.dispatchEvent(new w.Event('change',{bubbles:true}));});
     for (const label of ['Submission activity','Submission period','Minimum wrong attempts','Show attempts beside names']) {
       assert.equal(control(label),undefined,label);
     }
@@ -104,12 +130,9 @@ test('native filter UI updates one existing table and restores original rows', a
     assert.ok(control('Hide ratings'));
     assert.ok(control('Hide solved count'));
     assert.equal(sortErrors(),undefined);
-    assert.equal(sortRating()?.checked,false);
-    assert.equal(sortDirection(),null);
-    await act(async () => sortRating()!.click());
-    assert.equal(sortDirection()?.textContent,'↑');
-    await act(async () => sortDirection()!.click());
-    assert.equal(sortDirection()?.textContent,'↓');
+    assert.equal(errorDirection(),null);
+    assert.equal(sortRating()?.checked,true);
+    assert.equal(ratingDirection()?.textContent,'↓');
     await act(async () => (control('Hide ratings') as HTMLInputElement).click());
     await act(async () => (control('Hide solved count') as HTMLInputElement).click());
     assert.equal(w.document.querySelector('#cfpm-ps-filter-panel progress'),null);
@@ -121,7 +144,8 @@ test('native filter UI updates one existing table and restores original rows', a
     assert.equal(saved.filters.source,'all');
     assert.equal(saved.filters.months,'all');
     assert.equal(saved.filters.minErrors,0);
-    assert.equal(saved.filters.sort,'rating-desc');
+    assert.equal(saved.filters.ratingOrder,'desc');
+    assert.equal(saved.filters.attemptOrder,'off');
     assert.equal(saved.filters.include.length,0);
     assert.equal('exclude' in saved.filters,false);
     assert.ok(table.classList.contains('cfpm-ps-hide-rating'));
@@ -135,11 +159,11 @@ test('native filter UI updates one existing table and restores original rows', a
     assert.equal((control('Minimum wrong attempts') as HTMLInputElement).value,'0');
     assert.equal(sortRating()?.checked,true);
     assert.equal(sortErrors()?.checked,false);
-    assert.equal(sortDirection()?.textContent,'↓');
+    assert.equal(ratingDirection()?.textContent,'↓');
     await act(async () => sortRating()!.click());
-    assert.equal(sortDirection(),null);
+    assert.equal(ratingDirection(),null);
     await act(async () => sortRating()!.click());
-    await act(async () => sortDirection()!.click());
+    await act(async () => ratingDirection()!.click());
     await act(async () => {statusAfterUntouched.value='solved';statusAfterUntouched.dispatchEvent(new w.Event('change',{bubbles:true}));});
     assert.equal(button('Random unsolved problem'),undefined);
     const nativeHide = w.document.querySelector<HTMLInputElement>('input[name="hideSolved"]')!;

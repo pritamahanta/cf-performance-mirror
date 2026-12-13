@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ALL_CF_TAGS } from '../domain/friction';
-import { buildPersonalProblems, chooseUnsolved, DEFAULT_ARCHIVE_FILTERS, filterArchive, personalStatus, problemKey, readNativeArchiveFilters, matchesAttemptScope, type AttemptSource, type ArchiveFilters, type ArchiveProblem, type PersonalFilterStatus, type StatusScope, normalizePersonalStatus, normalizePersonalFilterContext, invalidProblemPositions, problemPositionTokens, normalizePersonalSort, type PersonalSort, personalFilterConflicts, type PersonalProblem } from '../domain/problemset';
+import { buildPersonalProblems, chooseUnsolved, DEFAULT_ARCHIVE_FILTERS, filterArchive, personalStatus, problemKey, readNativeArchiveFilters, matchesAttemptScope, type AttemptSource, type ArchiveFilters, type ArchiveProblem, type PersonalFilterStatus, type StatusScope, normalizePersonalStatus, normalizePersonalFilterContext, invalidProblemPositions, problemPositionTokens, normalizePersonalSortOrders, type SortDirection, personalFilterConflicts, practiceProgress, type PersonalProblem } from '../domain/problemset';
 import { makeArchiveRow, nativeProblemRows, nativeProblemNameLink } from '../content/problemsetMount';
 import { fetchContests, fetchProblemArchive, fetchUserSubmissions, fetchUserRating, UserFacingError } from '../services/codeforcesApi';
 import { useTheme } from '../hooks/useTheme';
@@ -14,12 +14,12 @@ const STATUS_LABEL = { untouched: 'Untouched', attempted: 'Attempted', solved: '
 type Dataset = { personal: Map<string, PersonalProblem>; contests: Map<number, CodeforcesContest>; archive: ArchiveProblem[]; rated: Set<number> };
 type Popup = { anchor: HTMLElement; submissions: CodeforcesSubmission[] };
 type NativeCell = { cell: HTMLElement; key: string };
-type PersonalFilters = Pick<ArchiveFilters, 'division' | 'positions' | 'minErrors' | 'include' | 'statusScope'> & { status: PersonalFilterStatus; sort: PersonalSort; hideRating: boolean; hideSolvedCount: boolean; showSubmissions: boolean; source: AttemptSource; months: string };
-const defaults: PersonalFilters = { status: 'all', statusScope: 'all', division: 'all', positions: '', minErrors: 0, include: [], sort: 'default', hideRating: false, hideSolvedCount: false, showSubmissions: false, source: 'all', months: 'all' };
+type PersonalFilters = Pick<ArchiveFilters, 'division' | 'positions' | 'minErrors' | 'include' | 'statusScope'> & { status: PersonalFilterStatus; ratingOrder: SortDirection; attemptOrder: SortDirection; hideRating: boolean; hideSolvedCount: boolean; showSubmissions: boolean; source: AttemptSource; months: string };
+const defaults: PersonalFilters = { status: 'all', statusScope: 'all', division: 'all', positions: '', minErrors: 0, include: [], ratingOrder: 'off', attemptOrder: 'off', hideRating: false, hideSolvedCount: false, showSubmissions: false, source: 'all', months: 'all' };
 
 function needsArchiveFilters(filters: PersonalFilters): boolean {
   return filters.status !== 'all' || filters.division !== 'all' || !!filters.positions.trim() ||
-    filters.minErrors > 0 || filters.include.length > 0 || filters.sort !== 'default' ||
+    filters.minErrors > 0 || filters.include.length > 0 || filters.ratingOrder !== 'off' || filters.attemptOrder !== 'off' ||
     filters.source !== 'all' || filters.months !== 'all';
 }
 function storageKey(handle: string | null) { return `cfpm:problemset:filters:${handle?.toLowerCase() ?? ''}`; }
@@ -28,11 +28,11 @@ function readSaved(handle: string | null): { enabled: boolean; filters: Personal
     const saved = JSON.parse(sessionStorage.getItem(storageKey(handle)) ?? 'null');
     // Exclusions must never be silently inverted into inclusions. Migrate
     // only the previous sort preference; discard obsolete exclusion settings.
-    const { exclude: _oldExclusions, errorsFirst: legacyErrorsFirst, ...previous } = saved?.filters ?? {};
+    const { exclude: _oldExclusions, errorsFirst: legacyErrorsFirst, sort: legacySort, ...previous } = saved?.filters ?? {};
     return { enabled: !!saved?.enabled, filters: normalizePersonalFilterContext({
       ...defaults, ...previous,
       include: Array.isArray(previous.include) ? previous.include.filter((tag: unknown) => typeof tag === 'string') : [],
-      sort: normalizePersonalSort(previous.sort, legacyErrorsFirst),
+      ...normalizePersonalSortOrders(previous.ratingOrder, previous.attemptOrder, legacySort, legacyErrorsFirst),
       ...normalizePersonalStatus(previous.status, previous.statusScope),
     }) };
   } catch { return { enabled: false, filters: defaults }; }
@@ -151,7 +151,9 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
     // both the applied table and the live preview in the dropdown.
     return filterArchive(nativeMatches.filter(p => matchesAttemptScope(data.personal.get(problemKey(p.contestId, p.index)), data.contests, data.rated, applicable.source, applicable.months)), data.personal, data.contests, {
       ...DEFAULT_ARCHIVE_FILTERS, ...applicable,
-      sort: applicable.sort === 'default' ? nativeFilters.sort ?? 'newest' : applicable.sort,
+      sort: applicable.ratingOrder !== 'off' ? `rating-${applicable.ratingOrder}`
+        : applicable.attemptOrder !== 'off' ? `errors-${applicable.attemptOrder}` : nativeFilters.sort ?? 'newest',
+      errorTieBreak: applicable.ratingOrder !== 'off' && applicable.attemptOrder !== 'off' ? applicable.attemptOrder : undefined,
     }, sortResults);
   }, [data, native, nativeMatches]);
   const matched = useMemo(() => matchPersonal(filters, true), [matchPersonal, filters]);
@@ -175,6 +177,7 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
     else totals.untouched++;
     return totals;
   }, { solved: 0, attempted: 0, untouched: 0 }), [preview, data]);
+  const completion = practiceProgress(progress.solved, preview.length);
   const pageCount = Math.max(1, Math.ceil(matched.length / PAGE_SIZE));
   const actualPage = Math.min(page, pageCount - 1);
 
@@ -256,8 +259,8 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
   const untouched = draft.status === 'untouched';
   const hideSolved = native.filters.status === 'unsolved';
   const showProgressBar = draft.status === 'all' || draft.status === 'attempted';
-  const activeCount = [filters.status !== 'all', filters.division !== 'all', !!filters.positions.trim(), filters.minErrors > 0, filters.include.length > 0, filters.sort !== 'default', filters.hideRating, filters.hideSolvedCount, filters.source !== 'all', filters.months !== 'all'].filter(Boolean).length;
-  const advancedCount = [draft.minErrors > 0, draft.include.length > 0, draft.sort !== 'default', draft.hideRating, draft.hideSolvedCount, draft.source !== 'all', draft.months !== 'all'].filter(Boolean).length;
+  const activeCount = [filters.status !== 'all', filters.division !== 'all', !!filters.positions.trim(), filters.minErrors > 0, filters.include.length > 0, filters.ratingOrder !== 'off', filters.attemptOrder !== 'off', filters.hideRating, filters.hideSolvedCount, filters.source !== 'all', filters.months !== 'all'].filter(Boolean).length;
+  const advancedCount = [draft.minErrors > 0, draft.include.length > 0, draft.ratingOrder !== 'off', draft.attemptOrder !== 'off', draft.hideRating, draft.hideSolvedCount, draft.source !== 'all', draft.months !== 'all'].filter(Boolean).length;
   function submissionCell(entry?: PersonalProblem) {
     if (!entry) return null;
     const status = personalStatus(entry);
@@ -330,21 +333,23 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
                 <label>Include topics<select value="" title="Matches all selected topics" onChange={e => { if (e.target.value && !draft.include.includes(e.target.value)) change('include', [...draft.include, e.target.value]); }}><option value="">Add topic…</option>{ALL_CF_TAGS.filter(t => !draft.include.includes(t)).map(t => <option key={t}>{t}</option>)}</select></label>
                 {draft.include.length > 0 && <div>{draft.include.map(t => <button key={t} type="button" className="cfpm-ps-chip" onClick={() => change('include', draft.include.filter(x => x !== t))}>{t} ×</button>)}</div>}
                 {([
-                  { label: 'Sort by ratings', asc: 'rating-asc', desc: 'rating-desc', initial: 'rating-asc' },
-                  { label: 'Sort by wrong attempts', asc: 'errors-asc', desc: 'errors-desc', initial: 'errors-desc' },
-                ] as const).filter(option => !untouched || option.asc === 'rating-asc').map(option => {
-                  const checked = draft.sort === option.asc || draft.sort === option.desc;
-                  const ascending = draft.sort === option.asc;
+                  { label: 'Sort by ratings', key: 'ratingOrder', initial: 'asc' },
+                  { label: 'Sort by wrong attempts', key: 'attemptOrder', initial: 'desc' },
+                ] as const).filter(option => !untouched || option.key === 'ratingOrder').map(option => {
+                  const order = draft[option.key];
+                  const checked = order !== 'off';
+                  const ascending = order === 'asc';
                   const direction = ascending ? 'low to high' : 'high to low';
-                  return <div key={option.asc} className="cfpm-ps-sort-row">
+                  return <div key={option.key} className="cfpm-ps-sort-row">
                     <label className="cfpm-ps-check"><input type="checkbox" checked={checked}
-                      onChange={e => change('sort', e.target.checked ? option.initial : 'default')} /> {option.label}</label>
+                      onChange={e => change(option.key, e.target.checked ? option.initial : 'off')} /> {option.label}</label>
                     {checked && <button type="button" className="cfpm-ps-sort-direction"
                       title={`${direction} — click to reverse`} aria-label={`${option.label}: ${direction}. Reverse order`}
                       style={{ background: theme.btnBg, color: theme.text, borderColor: theme.btnBorder }}
-                      onClick={() => change('sort', ascending ? option.desc : option.asc)}>{ascending ? '↑' : '↓'}</button>}
+                      onClick={() => change(option.key, ascending ? 'desc' : 'asc')}>{ascending ? '↑' : '↓'}</button>}
                   </div>;
                 })}
+                {draft.ratingOrder !== 'off' && draft.attemptOrder !== 'off' && <small>Ratings first, then wrong attempts.</small>}
                 <label className="cfpm-ps-check"><input type="checkbox" checked={draft.hideRating} onChange={e => change('hideRating', e.target.checked)} /> Hide ratings</label>
                 <label className="cfpm-ps-check" title="Hide the number of users who solved each problem"><input type="checkbox" checked={draft.hideSolvedCount} onChange={e => change('hideSolvedCount', e.target.checked)} /> Hide solved count</label>
               </div>
@@ -360,7 +365,11 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
             <details className="cfpm-ps-section"><summary>{showProgressBar ? 'Practice progress' : 'Matching problems'}</summary>
               <div className="cfpm-ps-section-content">
                 <small>{draftConflicts.length ? 'Resolve the filter conflicts to preview results.' : `${preview.length.toLocaleString()} matching${showProgressBar ? ` · ${progress.solved.toLocaleString()} solved · ${progress.attempted.toLocaleString()} attempted · ${progress.untouched.toLocaleString()} untouched` : ''}`}</small>
-                {showProgressBar && !draftConflicts.length && preview.length > 0 && <progress aria-label="Solved within matching problems" value={progress.solved} max={Math.max(1, preview.length)} />}
+                {showProgressBar && !draftConflicts.length && preview.length > 0 && <div className="cfpm-ps-progress" data-band={completion.band}>
+                  <progress className="cfpm-ps-progress-bar" aria-label="Solved within matching problems" aria-valuetext={`${completion.label} solved`}
+                    value={progress.solved} max={preview.length} />
+                  <span className="cfpm-ps-progress-label" title={`${progress.solved} of ${preview.length} problems solved`}>{completion.label}</span>
+                </div>}
                 <button type="button" disabled={loading} onClick={() => void loadPersonal()}>{loading ? 'Refreshing…' : 'Refresh history'}</button>
               </div>
             </details>

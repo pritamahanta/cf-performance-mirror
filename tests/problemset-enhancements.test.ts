@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
-import { buildPersonalProblems, chooseUnsolved, DEFAULT_ARCHIVE_FILTERS, filterArchive, parseArchive, personalStatus, readNativeArchiveFilters, normalizePersonalStatus, normalizePersonalFilterContext, normalizePersonalSort, personalFilterConflicts, invalidProblemPositions, problemPositionTokens, type ArchiveProblem } from '../src/domain/problemset.ts';
+import { buildPersonalProblems, chooseUnsolved, DEFAULT_ARCHIVE_FILTERS, filterArchive, parseArchive, personalStatus, readNativeArchiveFilters, normalizePersonalStatus, normalizePersonalFilterContext, normalizePersonalSort, normalizePersonalSortOrders, personalFilterConflicts, practiceProgress, invalidProblemPositions, problemPositionTokens, type ArchiveProblem } from '../src/domain/problemset.ts';
 import { findProblemsetTable, mountProblemsetHost, nativeProblemRows, makeArchiveRow } from '../src/content/problemsetMount.ts';
 import type { CodeforcesSubmission, CodeforcesContest } from '../src/types/codeforces.ts';
 
@@ -66,9 +66,9 @@ test('legacy status selections migrate to valid new options without hidden scope
 });
 
 test('untouched clears only incompatible submission filters and preserves display preferences', () => {
-  const saved = { status:'untouched' as const, statusScope:'contest' as const, source:'rated' as const, months:'3', minErrors:4, sort:'errors-desc' as const, include:['dp'], showSubmissions:true };
+  const saved = { status:'untouched' as const, statusScope:'contest' as const, source:'rated' as const, months:'3', minErrors:4, ratingOrder:'desc' as const, attemptOrder:'desc' as const, include:['dp'], showSubmissions:true };
   assert.deepEqual(normalizePersonalFilterContext(saved), {
-    ...saved, statusScope:'all', source:'all', months:'all', minErrors:0, sort:'default',
+    ...saved, statusScope:'all', source:'all', months:'all', minErrors:0, attemptOrder:'off',
   });
   const solved = {...saved,status:'solved' as const,statusScope:'practice' as const,source:'contest' as const};
   assert.deepEqual(normalizePersonalFilterContext(solved),solved); // original attempt + outside solve is meaningful
@@ -96,8 +96,33 @@ test('both rating and wrong-attempt sorts work in either direction, with stable 
   assert.equal(normalizePersonalSort('rating-asc',true),'rating-asc');
   assert.equal(normalizePersonalSort(undefined,false),'default');
   const base = {status:'untouched' as const,statusScope:'all' as const,source:'all' as const,months:'all',minErrors:0};
-  assert.equal(normalizePersonalFilterContext({...base,sort:'errors-asc' as const}).sort,'default');
-  assert.equal(normalizePersonalFilterContext({...base,sort:'rating-desc' as const}).sort,'rating-desc');
+  assert.deepEqual(normalizePersonalSortOrders(undefined,undefined,'rating-desc'),{ratingOrder:'desc',attemptOrder:'off'});
+  assert.deepEqual(normalizePersonalSortOrders(undefined,undefined,'errors-asc'),{ratingOrder:'off',attemptOrder:'asc'});
+  assert.deepEqual(normalizePersonalSortOrders('desc','asc','default'),{ratingOrder:'desc',attemptOrder:'asc'});
+  assert.deepEqual(normalizePersonalFilterContext({...base,ratingOrder:'desc' as const,attemptOrder:'asc' as const}),{...base,ratingOrder:'desc',attemptOrder:'off'});
+});
+
+test('combined sorting prioritizes ratings, then independently sorts wrong attempts for equal ratings', () => {
+  assert.deepEqual(select({sort:'rating-desc',errorTieBreak:'desc'}), ['F','E','C1','D','A']);
+  assert.deepEqual(select({sort:'rating-desc',errorTieBreak:'asc'}), ['F','E','A','C1','D']);
+  assert.deepEqual(select({sort:'rating-asc',errorTieBreak:'desc'}), ['C1','D','A','E','F']);
+  assert.deepEqual(select({sort:'rating-asc',errorTieBreak:'asc'}), ['A','C1','D','E','F']);
+  const unrated = {...problem(300,'G'),rating:undefined};
+  assert.equal(filterArchive([...archive,unrated],personal,contests,{...DEFAULT_ARCHIVE_FILTERS,sort:'rating-desc',errorTieBreak:'desc'}).at(-1)?.index,'G');
+});
+
+test('practice progress uses completion bands and accurate percentage labels', () => {
+  assert.deepEqual(practiceProgress(0,10),{percent:0,label:'0%',band:'red'});
+  assert.equal(practiceProgress(24,100).band,'red');
+  assert.equal(practiceProgress(25,100).band,'orange');
+  assert.equal(practiceProgress(50,100).band,'yellow');
+  assert.equal(practiceProgress(75,100).band,'green');
+  assert.equal(practiceProgress(1215,1288).label,'94.3%');
+  assert.equal(practiceProgress(1215,1288).band,'green');
+  assert.equal(practiceProgress(1,20000).label,'<0.1%');
+  assert.equal(practiceProgress(19999,20000).label,'>99.9%');
+  assert.equal(practiceProgress(20000,20000).label,'100%');
+  assert.equal(practiceProgress(0,0).label,'0%');
 });
 
 test('problem positions are normalized, deduplicated and validated against the archive', () => {

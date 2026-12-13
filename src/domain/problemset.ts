@@ -13,10 +13,20 @@ export type PersonalStatus = 'untouched' | 'attempted' | 'solved' | 'upsolved';
 export type PersonalFilterStatus = 'all' | 'untouched' | 'attempted' | 'attempted-unsolved' | 'solved';
 export type StatusScope = 'all' | 'contest' | 'practice';
 export type PersonalSort = 'default' | 'rating-asc' | 'rating-desc' | 'errors-asc' | 'errors-desc';
+export type SortDirection = 'off' | 'asc' | 'desc';
 
 export function normalizePersonalSort(sort: unknown, legacyErrorsFirst: unknown = false): PersonalSort {
   if (sort === 'default' || sort === 'rating-asc' || sort === 'rating-desc' || sort === 'errors-asc' || sort === 'errors-desc') return sort;
   return legacyErrorsFirst === true ? 'errors-desc' : 'default';
+}
+
+export function normalizePersonalSortOrders(rating: unknown, attempts: unknown, legacySort: unknown, legacyErrorsFirst: unknown = false): { ratingOrder: SortDirection; attemptOrder: SortDirection } {
+  const previous = normalizePersonalSort(legacySort, legacyErrorsFirst);
+  const valid = (value: unknown): value is SortDirection => value === 'off' || value === 'asc' || value === 'desc';
+  return {
+    ratingOrder: valid(rating) ? rating : previous === 'rating-asc' ? 'asc' : previous === 'rating-desc' ? 'desc' : 'off',
+    attemptOrder: valid(attempts) ? attempts : previous === 'errors-asc' ? 'asc' : previous === 'errors-desc' ? 'desc' : 'off',
+  };
 }
 
 export function normalizePersonalStatus(status: unknown, scope: unknown): { status: PersonalFilterStatus; statusScope: StatusScope } {
@@ -42,6 +52,7 @@ export interface ArchiveFilters {
   include: string[];
   match: 'all' | 'any';
   sort: 'newest' | 'errors' | 'errors-asc' | 'errors-desc' | 'rating-asc' | 'rating-desc' | 'solved-count' | 'solved-count-asc';
+  errorTieBreak?: 'asc' | 'desc';
 }
 export const DEFAULT_ARCHIVE_FILTERS: ArchiveFilters = {
   status: 'all', statusScope: 'all', division: 'all', positions: '', minErrors: 0, minRating: '', maxRating: '',
@@ -77,11 +88,11 @@ export function matchesAttemptScope(entry: PersonalProblem | undefined, contests
  * invariant across changes, saved settings and application, not just the UI. */
 export function normalizePersonalFilterContext<T extends {
   status: PersonalFilterStatus; statusScope: StatusScope; source: AttemptSource;
-  months: string; minErrors: number; sort: PersonalSort;
+  months: string; minErrors: number; ratingOrder: SortDirection; attemptOrder: SortDirection;
 }>(filters: T): T {
   const normalized = { ...filters, ...normalizePersonalStatus(filters.status, filters.statusScope) };
   return normalized.status === 'untouched'
-    ? { ...normalized, source: 'all', months: 'all', minErrors: 0, sort: normalized.sort === 'errors-asc' || normalized.sort === 'errors-desc' ? 'default' : normalized.sort }
+    ? { ...normalized, source: 'all', months: 'all', minErrors: 0, attemptOrder: 'off' }
     : normalized;
 }
 
@@ -172,19 +183,36 @@ export function filterArchive(archive: readonly ArchiveProblem[], personal: Read
   });
   if (!sortResults) return result;
   const newest = (a: ArchiveProblem, b: ArchiveProblem) => b.contestId - a.contestId || a.index.localeCompare(b.index, undefined, { numeric: true });
+  const errorDifference = (a: ArchiveProblem, b: ArchiveProblem) =>
+    (personal.get(problemKey(a.contestId, a.index))?.errors ?? 0) - (personal.get(problemKey(b.contestId, b.index))?.errors ?? 0);
   return result.sort((a, b) => {
     if (filters.sort === 'errors' || filters.sort === 'errors-asc' || filters.sort === 'errors-desc') {
-      const difference = (personal.get(problemKey(a.contestId, a.index))?.errors ?? 0) - (personal.get(problemKey(b.contestId, b.index))?.errors ?? 0);
-      return (filters.sort === 'errors-asc' ? difference : -difference) || newest(a,b);
+      return (filters.sort === 'errors-asc' ? 1 : -1) * errorDifference(a, b) || newest(a,b);
     }
     if (filters.sort === 'rating-asc' || filters.sort === 'rating-desc') {
-      if (a.rating == null || b.rating == null) return Number(a.rating == null) - Number(b.rating == null) || newest(a,b);
-      return (filters.sort === 'rating-asc' ? a.rating - b.rating : b.rating - a.rating) || newest(a,b);
+      // Keep unrated problems at the end, regardless of sort direction.
+      const ratingDifference = a.rating == null || b.rating == null
+        ? Number(a.rating == null) - Number(b.rating == null)
+        : (filters.sort === 'rating-asc' ? a.rating - b.rating : b.rating - a.rating);
+      if (ratingDifference) return ratingDifference;
+      // When both controls are selected, break equal-rating ties by errors.
+      const errorTie = filters.errorTieBreak ? (filters.errorTieBreak === 'asc' ? 1 : -1) * errorDifference(a,b) : 0;
+      return errorTie || newest(a,b);
     }
     if (filters.sort === 'solved-count' || filters.sort === 'solved-count-asc') return (filters.sort === 'solved-count' ? 1 : -1) * ((b.solvedCount ?? -1) - (a.solvedCount ?? -1)) || newest(a,b);
     return newest(a,b);
   });
 }
+/** One consistent completion percentage and colour band for practice progress. */
+export function practiceProgress(solved: number, total: number): { percent: number; label: string; band: 'red' | 'orange' | 'yellow' | 'green' } {
+  const percent = total > 0 ? Math.max(0, Math.min(100, solved / total * 100)) : 0;
+  const band = percent < 25 ? 'red' : percent < 50 ? 'orange' : percent < 75 ? 'yellow' : 'green';
+  // Do not show 100% before the last problem is solved, or 0% after a solve.
+  const rounded = Math.round(percent * 10) / 10;
+  const label = percent > 0 && rounded === 0 ? '<0.1%' : percent < 100 && rounded === 100 ? '>99.9%' : `${rounded}%`;
+  return { percent, label, band };
+}
+
 export function chooseUnsolved(problems: readonly ArchiveProblem[], personal: ReadonlyMap<string, PersonalProblem>, random = Math.random): ArchiveProblem | undefined {
   const candidates = problems.filter(p => !personal.get(problemKey(p.contestId, p.index))?.solved);
   return candidates[Math.floor(random() * candidates.length)];
