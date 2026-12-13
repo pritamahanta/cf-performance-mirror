@@ -22,7 +22,7 @@ test('native filter UI updates one existing table and restores original rows', a
   const c = {contestId:300,index:'C',name:'Excluded C',tags:['math'],rating:1600};
   setGlobal('fetch',async (url: string) => {
     let result: unknown;
-    if (url.includes('/user.status')) result = [{id:2,problem:b,contestId:200,creationTimeSeconds:1500,verdict:'WRONG_ANSWER',author:{participantType:'CONTESTANT'}}];
+    if (url.includes('/user.status')) result = [{id:2,problem:b,contestId:200,creationTimeSeconds:1500,verdict:'WRONG_ANSWER',author:{participantType:'CONTESTANT'}},{id:3,problem:c,contestId:300,creationTimeSeconds:1500,verdict:'OK',author:{participantType:'CONTESTANT'}}];
     else if (url.includes('/user.rating')) result = [];
     else if (url.includes('/contest.list')) result = [100,200,300].map(id => ({id,name:'Round (Div. 2)',startTimeSeconds:1000,durationSeconds:1000}));
     else if (url.includes('/problemset.problems')) result = {problems:[a,b,c],problemStatistics:[]};
@@ -76,6 +76,28 @@ test('native filter UI updates one existing table and restores original rows', a
 
     const status = w.document.querySelector<HTMLSelectElement>('#cfpm-ps-filter-panel select')!;
     assert.deepEqual(Array.from(status.options).map(o=>o.textContent),['All','Untouched','Touched','Unsolved','Solved']);
+    // Progress remains visible for solved and unsolved statuses, with the
+    // denominator based on the currently matching problems.
+    const progressBar = () => w.document.querySelector<HTMLElement>('#cfpm-ps-filter-panel [role="progressbar"]')!;
+    await act(async () => {
+      w.history.replaceState(null, '', '/problemset?tags=math');
+      sidebar.dispatchEvent(new w.Event('change', { bubbles: true }));
+      status.value='solved'; status.dispatchEvent(new w.Event('change', { bubbles: true }));
+    });
+    assert.equal(progressBar().getAttribute('aria-valuetext'),'100% solved');
+    assert.equal(progressBar().parentElement?.getAttribute('data-band'),'green');
+    assert.equal(progressBar().querySelector<HTMLElement>('.cfpm-ps-progress-fill')?.style.width,'100%');
+    await act(async () => {
+      w.history.replaceState(null, '', '/problemset?tags=dp');
+      sidebar.dispatchEvent(new w.Event('change', { bubbles: true }));
+      status.value='attempted-unsolved'; status.dispatchEvent(new w.Event('change', { bubbles: true }));
+    });
+    assert.equal(progressBar().getAttribute('aria-valuetext'),'0% solved');
+    assert.equal(progressBar().getAttribute('aria-valuemax'),'1');
+    assert.equal(progressBar().parentElement?.getAttribute('data-band'),'red');
+    assert.equal(progressBar().parentElement?.querySelector<HTMLElement>('.cfpm-ps-progress-label')?.style.color,'rgb(211, 47, 47)');
+    await act(async () => { status.value='all'; status.dispatchEvent(new w.Event('change', { bubbles: true })); });
+
     // Main actions share the same native typography and colours. Border
     // geometry is normalized by the shared CSS rather than copying UA borders.
     assert.equal(button('Apply').style.fontFamily,'Arial');
@@ -116,6 +138,8 @@ test('native filter UI updates one existing table and restores original rows', a
     await act(async () => button('dp ×').click());
     await selectValue('Include topics','math');
     assert.match(w.document.querySelector('#cfpm-ps-filter-panel')!.textContent ?? '',/No matching problems/);
+    assert.equal(progressBar().getAttribute('aria-valuetext'),'No matching problems');
+    assert.equal(progressBar().parentElement?.querySelector('.cfpm-ps-progress-label')?.textContent,'0%');
     await act(async () => button('math ×').click());
     await selectValue('Submission activity','contest');
     await selectValue('Submission period','3');
@@ -161,7 +185,8 @@ test('native filter UI updates one existing table and restores original rows', a
     assert.equal(ratingDirection()?.textContent,'↓');
     await act(async () => (control('Hide ratings') as HTMLInputElement).click());
     await act(async () => (control('Hide solved count') as HTMLInputElement).click());
-    assert.equal(w.document.querySelector('#cfpm-ps-filter-panel [role="progressbar"]'),null);
+    assert.equal(progressBar().getAttribute('aria-valuetext'),'0% solved');
+    assert.equal(progressBar().parentElement?.getAttribute('data-band'),'red');
     assert.match(w.document.querySelector('#cfpm-ps-filter-panel')!.textContent ?? '',/1 matching/);
     assert.equal(button('Apply').disabled,false);
     await act(async () => button('Apply').click());

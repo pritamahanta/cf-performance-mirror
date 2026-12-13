@@ -276,7 +276,7 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
   }
   const untouched = draft.status === 'untouched';
   const hideSolved = native.filters.status === 'unsolved';
-  const showProgressBar = draft.status === 'all' || draft.status === 'attempted';
+  const showProgressBreakdown = draft.status === 'all' || draft.status === 'attempted';
   const activeCount = [filters.status !== 'all', filters.division !== 'all', !!filters.positions.trim(), filters.minErrors > 0, filters.include.length > 0, filters.ratingOrder !== 'off', filters.attemptOrder !== 'off', filters.hideRating, filters.hideSolvedCount, filters.source !== 'all', filters.months !== 'all'].filter(Boolean).length;
   const advancedCount = [draft.minErrors > 0, draft.include.length > 0, draft.ratingOrder !== 'off', draft.attemptOrder !== 'off', draft.hideRating, draft.hideSolvedCount, draft.source !== 'all', draft.months !== 'all'].filter(Boolean).length;
   function submissionCell(entry?: PersonalProblem) {
@@ -380,15 +380,16 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
               <button type="button" className="cfpm-ps-action-button cfpm-ps-apply" disabled={draftConflicts.length > 0} style={actionButtonStyle}
                 onClick={() => { apply(draft); setOpen(false); triggerRef.current?.focus(); }}>Apply</button>
             </div>
-            <details className="cfpm-ps-section"><summary>{showProgressBar ? 'Practice progress' : 'Matching problems'}</summary>
+            <details className="cfpm-ps-section"><summary>Practice progress</summary>
               <div className="cfpm-ps-section-content">
-                <small>{draftConflicts.length ? 'Resolve the filter conflicts to preview results.' : `${preview.length.toLocaleString()} matching${showProgressBar ? ` · ${progress.solved.toLocaleString()} solved · ${progress.attempted.toLocaleString()} attempted · ${progress.untouched.toLocaleString()} untouched` : ''}`}</small>
-                {showProgressBar && !draftConflicts.length && preview.length > 0 && <div className="cfpm-ps-progress" data-band={completion.band}>
+                <small>{draftConflicts.length ? 'Resolve the filter conflicts to preview results.' : `${preview.length.toLocaleString()} matching${showProgressBreakdown ? ` · ${progress.solved.toLocaleString()} solved · ${progress.attempted.toLocaleString()} attempted · ${progress.untouched.toLocaleString()} untouched` : ''}`}</small>
+                {!draftConflicts.length && <div className="cfpm-ps-progress" data-band={completion.band}>
                   <div className="cfpm-ps-progress-track" role="progressbar" aria-label="Solved within matching problems"
-                    aria-valuemin={0} aria-valuemax={preview.length} aria-valuenow={progress.solved} aria-valuetext={`${completion.label} solved`}>
+                    aria-valuemin={0} aria-valuemax={preview.length || 1} aria-valuenow={progress.solved} aria-valuetext={preview.length ? `${completion.label} solved` : 'No matching problems'}
+                    style={completion.percent === 0 ? { backgroundColor: 'rgba(211, 47, 47, 0.14)' } : undefined}>
                     <div className="cfpm-ps-progress-fill" style={{ width: `${completion.percent}%`, backgroundColor: completion.color }} />
                   </div>
-                  <span className="cfpm-ps-progress-label" title={`${progress.solved} of ${preview.length} problems solved`}>{completion.label}</span>
+                  <span className="cfpm-ps-progress-label" style={completion.percent === 0 ? { color: completion.color } : undefined} title={`${progress.solved} of ${preview.length} problems solved`}>{completion.label}</span>
                 </div>}
                 <button type="button" className="cfpm-ps-action-button" style={actionButtonStyle} disabled={loading} onClick={() => void loadPersonal()}>{loading ? 'Refreshing…' : 'Refresh history'}</button>
               </div>
