@@ -160,8 +160,9 @@ export function FriendSubmissionsPanel({ problem }: { problem: ProblemRef }) {
               <table className="rtable">
                 <tbody>
                   <tr>
-                    <th className="left">User</th>
-                    <th style={{ width: '3.25em' }} title="Submissions on this problem">Subs</th>
+                    <th className="left" style={{ width: '3.25em' }} title="Submissions on this problem">Subs</th>
+                    <th>User</th>
+                    <th style={{ width: '5em' }}>Rating</th>
                   </tr>
 
                   {feed.rows.map((row, index) => (
@@ -217,7 +218,7 @@ export function FriendSubmissionsPanel({ problem }: { problem: ProblemRef }) {
   );
 }
 
-/* Left-edge problemset-style status strip, without a dedicated column. */
+/* Problemset-style status strip inside the User cell, without a dedicated column. */
 export function FriendSubmissionListRow({ row, dark, expanded, onOpen }: {
   row: FriendSubmissionRow;
   dark: boolean;
@@ -229,17 +230,7 @@ export function FriendSubmissionListRow({ row, dark, expanded, onOpen }: {
   const status = summary.solved ? 'Solved' : 'Not solved';
   return (
     <tr>
-      <td className={dark ? 'left dark cfpm-fsubs-status-cell' : 'left cfpm-fsubs-status-cell'}>
-        <span
-          role="img"
-          aria-label={status}
-          title={status}
-          className={`cfpm-fsubs-status-strip ${summary.solved ? 'solved' : 'unsolved'}`}
-        />
-        <RatedHandle handle={row.handle} rank={row.rank} />
-        {row.isSelf && <span style={SELF_LABEL_STYLE}>(self)</span>}
-      </td>
-      <td className={dark ? 'dark' : ''}>
+      <td className={dark ? 'left dark' : 'left'}>
         <button
           type="button"
           className="cfpm-fsubs-count"
@@ -251,6 +242,19 @@ export function FriendSubmissionListRow({ row, dark, expanded, onOpen }: {
         >
           {summary.submissions.length}
         </button>
+      </td>
+      <td className={dark ? 'dark cfpm-fsubs-status-cell' : 'cfpm-fsubs-status-cell'}>
+        <span
+          role="img"
+          aria-label={status}
+          title={status}
+          className={`cfpm-fsubs-status-strip ${summary.solved ? 'solved' : 'unsolved'}`}
+        />
+        <RatedHandle handle={row.handle} rank={row.rank} />
+        {row.isSelf && <span style={SELF_LABEL_STYLE}>(self)</span>}
+      </td>
+      <td className={dark ? 'dark' : ''}>
+        {typeof row.rating === 'number' ? row.rating : '\u2014'}
       </td>
     </tr>
   );

@@ -316,7 +316,7 @@
 
 /* Same fixed-width table behavior as the Online Friends list: a long handle wraps instead of widening the box. */
 .cfpm-fsubs-list table.rtable { table-layout: fixed; width: 100%; }
-.cfpm-fsubs-list table.rtable td:first-child { overflow-wrap: anywhere; }
+.cfpm-fsubs-list table.rtable td:nth-child(2) { overflow-wrap: anywhere; }
 
 /* Use the native problemset's soft solved/rejected colours on the left edge.
  * The strip is out of flow, so it cannot add a column or enlarge the row. */
