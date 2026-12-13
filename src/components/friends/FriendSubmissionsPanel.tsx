@@ -12,7 +12,7 @@ import {
   updatingLabel,
 } from '../../domain/panelNotices';
 
-import { useFriendSubmissionsFeed } from '../../hooks/useFriendSubmissionsFeed';
+import { useFriendSubmissionsFeed, type FriendSubmissionRow } from '../../hooks/useFriendSubmissionsFeed';
 import { useFriendSubmissionsVisible } from '../../hooks/useFriendSubmissionsVisible';
 import { toggleFriendSubmissionsExpanded } from '../../services/storage';
 
@@ -160,67 +160,23 @@ export function FriendSubmissionsPanel({ problem }: { problem: ProblemRef }) {
               <table className="rtable">
                 <tbody>
                   <tr>
-                    <th className="left" style={{ width: '2.25em' }}>
-                      &nbsp;
-                    </th>
-                    <th>User</th>
+                    <th className="left">User</th>
                     <th style={{ width: '3.25em' }} title="Submissions on this problem">Subs</th>
                   </tr>
 
-                  {feed.rows.map((row, index) => {
-                    const dark = index % 2 === 0;
-                    const { summary } = row;
-                    const owner = row.isSelf ? 'your' : `${row.handle}'s`;
-
-                    return (
-                      <tr key={row.handle}>
-                        <td
-                          className={dark ? 'left dark' : 'left'}
-                          title={summary.solved ? 'Solved' : 'Not solved'}
-                        >
-                          <span
-                            role="img"
-                            aria-label={summary.solved ? 'Solved' : 'Not solved'}
-                            style={{
-                              display: 'inline-block',
-                              width: 7,
-                              height: 7,
-                              borderRadius: '50%',
-                              background: summary.solved ? '#2ecc71' : '#e74c3c',
-                            }}
-                          />
-                        </td>
-
-                        <td className={dark ? 'dark' : ''}>
-                          <RatedHandle handle={row.handle} rank={row.rank} />
-
-                          {row.isSelf && <span style={SELF_LABEL_STYLE}>(self)</span>}
-                        </td>
-
-                        <td className={dark ? 'dark' : ''}>
-                          <button
-                            type="button"
-                            className="cfpm-fsubs-count"
-                            title={`Show ${owner} submissions for this problem`}
-                            aria-label={`Show ${owner} ${summary.submissions.length} submissions for this problem`}
-                            aria-haspopup="dialog"
-                            aria-expanded={openFriend?.handle === row.handle}
-                            onClick={event => {
-                              const anchor = event.currentTarget;
-
-                              setOpenFriend(current =>
-                                current?.handle === row.handle
-                                  ? null
-                                  : { handle: row.handle, anchor },
-                              );
-                            }}
-                          >
-                            {summary.submissions.length}
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
+                  {feed.rows.map((row, index) => (
+                    <FriendSubmissionListRow
+                      key={row.handle}
+                      row={row}
+                      dark={index % 2 === 0}
+                      expanded={openFriend?.handle === row.handle}
+                      onOpen={anchor => {
+                        setOpenFriend(current =>
+                          current?.handle === row.handle ? null : { handle: row.handle, anchor },
+                        );
+                      }}
+                    />
+                  ))}
                 </tbody>
               </table>
             </div>
@@ -258,5 +214,44 @@ export function FriendSubmissionsPanel({ problem }: { problem: ProblemRef }) {
         </>
       )}
     </div>
+  );
+}
+
+/* Right-edge problemset-style status strip, without a dedicated column. */
+export function FriendSubmissionListRow({ row, dark, expanded, onOpen }: {
+  row: FriendSubmissionRow;
+  dark: boolean;
+  expanded: boolean;
+  onOpen: (anchor: HTMLButtonElement) => void;
+}) {
+  const { summary } = row;
+  const owner = row.isSelf ? 'your' : `${row.handle}'s`;
+  const status = summary.solved ? 'Solved' : 'Not solved';
+  return (
+    <tr>
+      <td className={dark ? 'left dark' : 'left'}>
+        <RatedHandle handle={row.handle} rank={row.rank} />
+        {row.isSelf && <span style={SELF_LABEL_STYLE}>(self)</span>}
+      </td>
+      <td className={dark ? 'cfpm-fsubs-status-cell dark' : 'cfpm-fsubs-status-cell'}>
+        <button
+          type="button"
+          className="cfpm-fsubs-count"
+          title={`Show ${owner} submissions for this problem`}
+          aria-label={`Show ${owner} ${summary.submissions.length} submissions for this problem`}
+          aria-haspopup="dialog"
+          aria-expanded={expanded}
+          onClick={event => onOpen(event.currentTarget)}
+        >
+          {summary.submissions.length}
+        </button>
+        <span
+          role="img"
+          aria-label={status}
+          title={status}
+          className={`cfpm-fsubs-status-strip ${summary.solved ? 'solved' : 'unsolved'}`}
+        />
+      </td>
+    </tr>
   );
 }

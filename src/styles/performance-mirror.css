@@ -318,6 +318,25 @@
 .cfpm-fsubs-list table.rtable { table-layout: fixed; width: 100%; }
 .cfpm-fsubs-list table.rtable td:first-child { overflow-wrap: anywhere; }
 
+/* Use the native problemset's soft solved/rejected colours on the right edge.
+ * The strip is out of flow, so it cannot add a column or enlarge the row. */
+.cfpm-fsubs-list td.cfpm-fsubs-status-cell { position: relative; }
+.cfpm-fsubs-status-strip {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 6px;
+}
+.cfpm-fsubs-status-strip.solved { background: #d4edc9; }
+.cfpm-fsubs-status-strip.unsolved { background: #ffe3e3; }
+:is(html, body):is(.dark, .dark-mode) .cfpm-fsubs-status-strip.solved { background: #396040; }
+:is(html, body):is(.dark, .dark-mode) .cfpm-fsubs-status-strip.unsolved { background: #663a3a; }
+
+@media (forced-colors: active) {
+  .cfpm-fsubs-status-strip { forced-color-adjust: none; }
+}
+
 .cfpm-fsubs-count {
   margin: 0; padding: 0; border: 0; background: none;
   font: inherit; color: inherit; cursor: pointer;
