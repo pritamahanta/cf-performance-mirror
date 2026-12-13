@@ -68,6 +68,58 @@ export function matchesAttemptScope(entry: PersonalProblem | undefined, contests
     return true;
   });
 }
+/* The untouched state cannot have submission-based constraints. Keep this
+ * invariant across changes, saved settings and application, not just the UI. */
+export function normalizePersonalFilterContext<T extends {
+  status: PersonalFilterStatus; statusScope: StatusScope; source: AttemptSource;
+  months: string; minErrors: number; errorsFirst: boolean;
+}>(filters: T): T {
+  const normalized = { ...filters, ...normalizePersonalStatus(filters.status, filters.statusScope) };
+  return normalized.status === 'untouched'
+    ? { ...normalized, source: 'all', months: 'all', minErrors: 0, errorsFirst: false }
+    : normalized;
+}
+
+export function problemPositionTokens(value: string): string[] {
+  return Array.from(new Set(value.toUpperCase().split(/[\s,]+/).filter(Boolean)));
+}
+
+export function invalidProblemPositions(value: string, archive: readonly ArchiveProblem[]): string[] {
+  const tokens = problemPositionTokens(value);
+  if (!tokens.length) return [];
+  const indexes = new Set<string>();
+  for (const p of archive) {
+    const index = p.index.toUpperCase();
+    indexes.add(index);
+    const letter = /^([A-Z])[0-9]+$/.exec(index)?.[1];
+    if (letter) indexes.add(letter);
+  }
+  return tokens.filter(token => !indexes.has(token));
+}
+
+/* Native includes are authoritative. For OR, excluding some of the native
+ * topics is fine as long as at least one selected topic remains possible. */
+export function canExcludeTopic(tag: string, exclusions: readonly string[], native: Partial<ArchiveFilters>): boolean {
+  const required = native.include ?? [];
+  if (!required.includes(tag)) return true;
+  if (native.match !== 'any') return false;
+  return required.some(topic => topic !== tag && !exclusions.includes(topic));
+}
+
+export function personalFilterConflicts(filters: { status: PersonalFilterStatus; exclude: readonly string[] }, native: Partial<ArchiveFilters>): string[] {
+  const messages: string[] = [];
+  if (filters.status === 'solved' && native.status === 'unsolved') {
+    messages.push('Turn off Codeforces’ Hide solved setting to select Solved.');
+  }
+  const included = native.include ?? [];
+  if (included.length && (native.match === 'any'
+    ? included.every(tag => filters.exclude.includes(tag))
+    : included.some(tag => filters.exclude.includes(tag)))) {
+    messages.push('Excluded topics conflict with the native topic filter. Remove an exclusion or change the native filter.');
+  }
+  return messages;
+}
+
 export function buildPersonalProblems(submissions: readonly CodeforcesSubmission[], contests: ReadonlyMap<number, CodeforcesContest>): Map<string, PersonalProblem> {
   const result = new Map<string, PersonalProblem>();
   const seen = new Set<number>();
@@ -98,8 +150,8 @@ export function personalStatus(p?: PersonalProblem): PersonalStatus {
   if (!p.solved) return 'attempted';
   return p.attemptedInContest && !p.solvedInContest ? 'upsolved' : 'solved';
 }
-export function filterArchive(archive: readonly ArchiveProblem[], personal: ReadonlyMap<string, PersonalProblem>, contests: ReadonlyMap<number, CodeforcesContest>, filters: ArchiveFilters): ArchiveProblem[] {
-  const positions = filters.positions.toUpperCase().split(/[\s,]+/).filter(Boolean);
+export function filterArchive(archive: readonly ArchiveProblem[], personal: ReadonlyMap<string, PersonalProblem>, contests: ReadonlyMap<number, CodeforcesContest>, filters: ArchiveFilters, sortResults = true): ArchiveProblem[] {
+  const positions = problemPositionTokens(filters.positions);
   const result = archive.filter(p => {
     const entry = personal.get(problemKey(p.contestId, p.index));
     const status = personalStatus(entry);
@@ -130,6 +182,7 @@ export function filterArchive(archive: readonly ArchiveProblem[], personal: Read
     if (filters.exclude.some(tag => p.tags.includes(tag))) return false;
     return true;
   });
+  if (!sortResults) return result;
   const newest = (a: ArchiveProblem, b: ArchiveProblem) => b.contestId - a.contestId || a.index.localeCompare(b.index, undefined, { numeric: true });
   return result.sort((a, b) => {
     if (filters.sort === 'errors') return (personal.get(problemKey(b.contestId, b.index))?.errors ?? 0) - (personal.get(problemKey(a.contestId, a.index))?.errors ?? 0) || newest(a,b);
