@@ -204,13 +204,15 @@ export function filterArchive(archive: readonly ArchiveProblem[], personal: Read
   });
 }
 /** One consistent completion percentage and colour band for practice progress. */
-export function practiceProgress(solved: number, total: number): { percent: number; label: string; band: 'red' | 'orange' | 'yellow' | 'green' } {
+const PRACTICE_PROGRESS_COLORS = { red: '#d32f2f', orange: '#e67e22', yellow: '#d4a017', green: '#2e9d57' } as const;
+
+export function practiceProgress(solved: number, total: number): { percent: number; label: string; band: keyof typeof PRACTICE_PROGRESS_COLORS; color: string } {
   const percent = total > 0 ? Math.max(0, Math.min(100, solved / total * 100)) : 0;
   const band = percent < 25 ? 'red' : percent < 50 ? 'orange' : percent < 75 ? 'yellow' : 'green';
   // Do not show 100% before the last problem is solved, or 0% after a solve.
   const rounded = Math.round(percent * 10) / 10;
   const label = percent > 0 && rounded === 0 ? '<0.1%' : percent < 100 && rounded === 100 ? '>99.9%' : `${rounded}%`;
-  return { percent, label, band };
+  return { percent, label, band, color: PRACTICE_PROGRESS_COLORS[band] };
 }
 
 export function chooseUnsolved(problems: readonly ArchiveProblem[], personal: ReadonlyMap<string, PersonalProblem>, random = Math.random): ArchiveProblem | undefined {

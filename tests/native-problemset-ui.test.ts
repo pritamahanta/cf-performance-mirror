@@ -54,10 +54,15 @@ test('native filter UI updates one existing table and restores original rows', a
     assert.equal(table.rows[1].cells.length,5);
     assert.equal(sidebar.innerHTML,sidebarMarkup);
     assert.equal(w.document.querySelectorAll('#cfpm-ps-filter-panel details[open]').length,0);
-    const initialProgress = w.document.querySelector<HTMLProgressElement>('#cfpm-ps-filter-panel progress')!;
+    const initialProgress = w.document.querySelector<HTMLElement>('#cfpm-ps-filter-panel [role="progressbar"]')!;
     assert.equal(initialProgress.getAttribute('aria-valuetext'),'0% solved');
     assert.equal(initialProgress.parentElement?.getAttribute('data-band'),'red');
     assert.equal(initialProgress.parentElement?.querySelector('.cfpm-ps-progress-label')?.textContent,'0%');
+    const initialFill = initialProgress.querySelector<HTMLElement>('.cfpm-ps-progress-fill')!;
+    assert.equal(initialFill.style.backgroundColor,'rgb(211, 47, 47)');
+    assert.equal(initialFill.style.width,'0%');
+    assert.equal(initialProgress.getAttribute('aria-valuenow'),'0');
+    assert.equal(initialProgress.getAttribute('aria-valuemax'),'2');
 
     const status = w.document.querySelector<HTMLSelectElement>('#cfpm-ps-filter-panel select')!;
     assert.deepEqual(Array.from(status.options).map(o=>o.textContent),['All','Untouched','Touched','Unsolved','Solved']);
@@ -135,7 +140,7 @@ test('native filter UI updates one existing table and restores original rows', a
     assert.equal(ratingDirection()?.textContent,'↓');
     await act(async () => (control('Hide ratings') as HTMLInputElement).click());
     await act(async () => (control('Hide solved count') as HTMLInputElement).click());
-    assert.equal(w.document.querySelector('#cfpm-ps-filter-panel progress'),null);
+    assert.equal(w.document.querySelector('#cfpm-ps-filter-panel [role="progressbar"]'),null);
     assert.match(w.document.querySelector('#cfpm-ps-filter-panel')!.textContent ?? '',/1 matching/);
     assert.equal(button('Apply').disabled,false);
     await act(async () => button('Apply').click());

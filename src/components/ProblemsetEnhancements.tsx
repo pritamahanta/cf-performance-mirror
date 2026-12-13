@@ -366,8 +366,10 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
               <div className="cfpm-ps-section-content">
                 <small>{draftConflicts.length ? 'Resolve the filter conflicts to preview results.' : `${preview.length.toLocaleString()} matching${showProgressBar ? ` · ${progress.solved.toLocaleString()} solved · ${progress.attempted.toLocaleString()} attempted · ${progress.untouched.toLocaleString()} untouched` : ''}`}</small>
                 {showProgressBar && !draftConflicts.length && preview.length > 0 && <div className="cfpm-ps-progress" data-band={completion.band}>
-                  <progress className="cfpm-ps-progress-bar" aria-label="Solved within matching problems" aria-valuetext={`${completion.label} solved`}
-                    value={progress.solved} max={preview.length} />
+                  <div className="cfpm-ps-progress-track" role="progressbar" aria-label="Solved within matching problems"
+                    aria-valuemin={0} aria-valuemax={preview.length} aria-valuenow={progress.solved} aria-valuetext={`${completion.label} solved`}>
+                    <div className="cfpm-ps-progress-fill" style={{ width: `${completion.percent}%`, backgroundColor: completion.color }} />
+                  </div>
                   <span className="cfpm-ps-progress-label" title={`${progress.solved} of ${preview.length} problems solved`}>{completion.label}</span>
                 </div>}
                 <button type="button" disabled={loading} onClick={() => void loadPersonal()}>{loading ? 'Refreshing…' : 'Refresh history'}</button>

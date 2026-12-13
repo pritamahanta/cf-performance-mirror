@@ -112,13 +112,16 @@ test('combined sorting prioritizes ratings, then independently sorts wrong attem
 });
 
 test('practice progress uses completion bands and accurate percentage labels', () => {
-  assert.deepEqual(practiceProgress(0,10),{percent:0,label:'0%',band:'red'});
+  assert.deepEqual(practiceProgress(0,10),{percent:0,label:'0%',band:'red',color:'#d32f2f'});
   assert.equal(practiceProgress(24,100).band,'red');
   assert.equal(practiceProgress(25,100).band,'orange');
   assert.equal(practiceProgress(50,100).band,'yellow');
   assert.equal(practiceProgress(75,100).band,'green');
   assert.equal(practiceProgress(1215,1288).label,'94.3%');
   assert.equal(practiceProgress(1215,1288).band,'green');
+  assert.equal(practiceProgress(1215,1288).color,'#2e9d57');
+  assert.equal(practiceProgress(35,100).color,'#e67e22');
+  assert.equal(practiceProgress(65,100).color,'#d4a017');
   assert.equal(practiceProgress(1,20000).label,'<0.1%');
   assert.equal(practiceProgress(19999,20000).label,'>99.9%');
   assert.equal(practiceProgress(20000,20000).label,'100%');
