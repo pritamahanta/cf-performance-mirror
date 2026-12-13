@@ -119,7 +119,7 @@ can see them the way it sees any page you load.
 
 ## Opening a submission's source code
 
-In the Friends submissions list, profile Timings panel and problemset submissions column, you can
+In the Friends submissions list, profile Timings panel and problemset inline attempts, you can
 open a submission to read its source code in the page. Only when you do, the
 extension loads that submission's page on codeforces.com
 (`https://codeforces.com/contest/<contest>/submission/<id>`, or `/gym/` for gym

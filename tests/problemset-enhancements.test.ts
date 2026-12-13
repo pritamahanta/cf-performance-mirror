@@ -90,7 +90,7 @@ test('native filters combine tags, difficulty, sorting, and solved preferences',
 });
 
 test('archive rows inherit native markup and correct status, icons and links without stale actions', () => {
-  const dom = new JSDOM('<table class="problems"><tr><th>ID</th><th>Title</th><th>Actions</th><th>Rating</th><th>Solved</th></tr><tr id="old" class="dark accepted-problem"><td class="id accepted-problem"><a href="/problemset/problem/100/A">100A</a></td><td style="text-align:left"><div style="float:left"><a href="/problemset/problem/100/A">Old</a></div><div class="notice small"><a class="notice" href="/problemset?tags=math">math</a></div></td><td class="act"><a href="/problemset/submit?problemCode=100A"><img src="/images/submit.png"></a><img class="add-to-favourite" data-problem-id="100A" onclick="bad()"></td><td><span class="ProblemRating">800</span></td><td class="right"><a href="/problemset/status/100/problem/A"><img src="/images/solved.png"> x100</a></td></tr></table>', {url:'https://codeforces.com/problemset'});
+  const dom = new JSDOM('<table class="problems"><tr><th>ID</th><th>Title</th><th>Actions</th><th>Rating</th><th>Solved</th></tr><tr id="old" class="dark accepted-problem"><td class="id accepted-problem"><a href="/problemset/problem/100/A">100A</a></td><td style="text-align:left"><div style="float:left"><a href="/problemset/problem/100/A">Old</a></div><div class="notice small"><a class="notice" href="/problemset?tags=math">math</a></div></td><td class="act"><a href="/problemset/submit?problemCode=100A"><img src="/images/submit.png"></a><img class="add-to-favourite" src="/images/star.png" entityId="12345" data-problem-id="100A" onclick="bad()"></td><td><span class="ProblemRating">800</span></td><td class="right"><a href="/problemset/status/100/problem/A"><img src="/images/solved.png"> x100</a></td></tr></table>', {url:'https://codeforces.com/problemset'});
   const table = dom.window.document.querySelector('table')!;
   const row = makeArchiveRow(table,table.rows[1],archive[3],false,'attempted');
   assert.equal(row.cells.length,5);
@@ -108,9 +108,27 @@ test('archive rows inherit native markup and correct status, icons and links wit
   assert.ok(row.querySelector('a[href="/problemset/submit?problemCode=200E"] img'));
   assert.equal(row.querySelector('a[href*="100A"]'),null);
   assert.equal(row.querySelector('.add-to-favourite'),null);
+  assert.ok(row.cells[2].querySelector('a[href="/problemset/problem/200/E"] img[src="/images/star.png"]'));
+  assert.equal(row.cells[2].querySelector('[entityid], [onclick]'),null);
+  assert.equal(row.cells[1].querySelector<HTMLElement>('.notice.small')?.style.textAlign,'right');
+  assert.equal(row.cells[1].querySelector<HTMLElement>('.notice.small')?.style.cssFloat,'right');
+  assert.equal(row.cells[1].querySelector<HTMLElement>('.notice.small a')?.style.textDecoration,'none');
+  assert.equal(row.cells[1].querySelector<HTMLElement>('.notice.small a')?.style.color,'inherit');
+  assert.equal(row.cells[1].querySelector<HTMLElement>('.notice.small')?.style.clear,'none');
   assert.equal(row.cells[0].classList.contains('accepted-problem'),false);
   assert.equal(dom.window.document.querySelectorAll('table').length,1);
   assert.equal(table.rows[1].id,'old');
+  table.rows[1].cells[2].querySelector('a')!.setAttribute('href','/problemset/submit/100/A');
+  const pathRow = makeArchiveRow(table,table.rows[1],archive[3],false,'solved');
+  assert.ok(pathRow.cells[2].querySelector('a[href="/problemset/submit/200/E"] img'));
+  assert.ok(pathRow.classList.contains('accepted-problem'));
+  const nameCell = table.rows[1].cells[1];
+  nameCell.querySelector('.notice.small')?.remove();
+  const clear = dom.window.document.createElement('div'); clear.style.clear = 'both'; nameCell.append(clear);
+  const fallbackTags = makeArchiveRow(table,table.rows[1],archive[3],false);
+  assert.ok(fallbackTags.cells[1].querySelector('.notice.small a.notice'));
+  assert.equal(fallbackTags.cells[1].querySelector<HTMLElement>('.notice.small')?.style.textAlign,'right');
+  assert.equal((fallbackTags.cells[1].querySelector('.notice.small')?.nextElementSibling as HTMLElement)?.style.clear,'both');
   const hidden = makeArchiveRow(table,table.rows[1],archive[3],true,'upsolved');
   assert.equal(hidden.cells[1].querySelector('.notice.small'),null);
   assert.ok(hidden.classList.contains('accepted-problem'));

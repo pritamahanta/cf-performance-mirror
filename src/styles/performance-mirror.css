@@ -503,10 +503,10 @@
 .cfpm-ps-controls .cfpm-ps-check { display: flex; align-items: center; gap: 6px; }
 .cfpm-ps-rating-range { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .cfpm-ps-chip { margin: 3px 3px 0 0; }
-.cfpm-ps-native-cell { text-align: center; white-space: nowrap; }
-.cfpm-ps-personal { text-align: center; white-space: nowrap; }
-.cfpm-ps-personal small, .cfpm-ps-tags { display: block; font-size: 11px; margin-top: 2px; }
-.cfpm-ps-link { border: 0; background: transparent; color: inherit; cursor: pointer; text-decoration: underline; font: inherit; padding: 0; }
+/* Inline attempt counts use the existing Name cell; no extra table column. */
+.cfpm-ps-attempt-host { display: inline-block; vertical-align: baseline; margin-left: 6px; white-space: nowrap; }
+.cfpm-ps-attempts { display: inline-flex; align-items: baseline; gap: 3px; border: 0; background: transparent; padding: 0; font: inherit; font-size: 11px; cursor: pointer; white-space: nowrap; }
+.cfpm-ps-attempts:hover { text-decoration: underline; }
 .cfpm-ps-hidden { display: none !important; }
 
 .cfpm-ps-pagination { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin: 8px 0; }

@@ -46,7 +46,7 @@ function cleanClone<T extends HTMLElement>(source: T, deep = true): T {
   const clone = source.cloneNode(deep) as T;
   for (const node of [clone, ...Array.from(clone.querySelectorAll<HTMLElement>('*'))]) {
     for (const attr of Array.from(node.attributes)) {
-      if (/^(id|on.*|data-.*|problemid|problemindex|problemcode|contestid|favoriteid|favouriteid)$/i.test(attr.name)) node.removeAttribute(attr.name);
+      if (/^(id|on.*|data-.*|problemid|problemindex|problemcode|contestid|favoriteid|favouriteid|entityid|entitytype)$/i.test(attr.name)) node.removeAttribute(attr.name);
     }
     node.classList.remove(...statusClasses);
     if (node.matches('script, iframe, object, embed, input, button, form')) node.remove();
@@ -57,6 +57,12 @@ function cleanClone<T extends HTMLElement>(source: T, deep = true): T {
 function problemLink(cell: Element) {
   return Array.from(cell.querySelectorAll<HTMLAnchorElement>('a[href]')).find(a =>
     /^\/(?:problemset\/problem\/\d+|contest\/\d+\/problem)\/[A-Za-z0-9]+\/?$/.test(a.pathname));
+}
+
+export function nativeProblemNameLink(row: HTMLTableRowElement): HTMLAnchorElement | undefined {
+  const cells = Array.from(row.cells);
+  const idCol = Math.max(0, cells.findIndex(c => c.classList.contains('id')));
+  return cells.filter((_, i) => i !== idCol).map(problemLink).find(Boolean);
 }
 
 function tagLinks(cell: Element) {
@@ -71,22 +77,48 @@ function setProblemLink(a: HTMLAnchorElement, href: string, label: string) {
   a.removeAttribute('aria-label');
 }
 
-function fillTags(cell: HTMLTableCellElement, tags: string[], title: HTMLAnchorElement | undefined) {
+function tagWrapper(cell: Element, first: HTMLAnchorElement | undefined, title: HTMLAnchorElement | undefined) {
+  let parent = first?.parentElement;
+  while (parent?.parentElement && parent.parentElement !== cell && (!title || !parent.parentElement.contains(title))) parent = parent.parentElement;
+  return parent && parent !== cell && (!title || !parent.contains(title)) ? parent : undefined;
+}
+
+function fillTags(cell: HTMLTableCellElement, tags: string[], title: HTMLAnchorElement | undefined, prototype?: HTMLTableCellElement) {
   const links = tagLinks(cell);
-  const old = links[0];
-  const oldParent = old?.parentElement;
-  const tagBox = oldParent && oldParent !== cell && (!title || !oldParent.contains(title)) ? oldParent : undefined;
+  const sourceTag = prototype ? tagLinks(prototype)[0] : undefined;
+  const old = links[0] ?? sourceTag;
+  const emptyNativeBox = Array.from(cell.children).find((child): child is HTMLElement =>
+    child instanceof cell.ownerDocument.defaultView!.HTMLElement &&
+    child.style.cssFloat === 'right' && !child.textContent?.trim() && !child.querySelector('a[href]') && (!title || !child.contains(title)));
+  const tagBox = tagWrapper(cell, links[0], title) ?? emptyNativeBox;
+  const sourceBox = prototype ? tagWrapper(prototype, sourceTag, problemLink(prototype)) : undefined;
   links.forEach(a => a.remove());
   if (tagBox) tagBox.replaceChildren();
   if (!tags.length) { tagBox?.remove(); return; }
-  const box = tagBox ?? cell.ownerDocument.createElement('div');
+  const box = tagBox ?? (sourceBox ? cleanClone(sourceBox, false) : cell.ownerDocument.createElement('div'));
+  if (!tagBox && !sourceBox) box.className = 'notice small';
   if (!tagBox) {
-    box.className = 'notice small';
-    cell.append(box);
+    // Hidden tags often leave Codeforces' clearfix after the title. Insert
+    // before it, otherwise the float starts on a different line.
+    const clearfix = Array.from(cell.children).find(child =>
+      child instanceof cell.ownerDocument.defaultView!.HTMLElement &&
+      !child.textContent?.trim() && (child.style.clear === 'both' || child.classList.contains('clearfix') || child.classList.contains('clear')));
+    cell.insertBefore(box, clearfix ?? null);
   }
+  // Match the native problemset: the title sits on the left, and tags
+  // are muted, inline and right-aligned on the same line wherever they fit.
+  box.style.cssFloat = 'right';
+  box.style.clear = 'none';
+  box.style.textAlign = 'right';
+  box.style.display = 'block';
+  box.style.color = '#999';
+  if (!tagBox && !sourceBox) box.style.fontSize = '11px';
   tags.forEach((tag, i) => {
     if (i) box.append(', ');
     const a = old ? cleanClone(old, false) : cell.ownerDocument.createElement('a');
+    if (!old) a.className = 'notice';
+    a.style.textDecoration = 'none';
+    a.style.color = 'inherit';
     const url = new URL('/problemset', cell.ownerDocument.location?.href ?? 'https://codeforces.com');
     url.searchParams.set('tags', tag);
     a.setAttribute('href', url.pathname + url.search);
@@ -108,20 +140,67 @@ function updateSolvedCount(a: HTMLAnchorElement, count: number | null) {
 
 function nativeSubmitLink(a: HTMLAnchorElement, p: ArchiveProblem): HTMLAnchorElement | null {
   const url = new URL(a.href);
-  if (url.pathname !== '/problemset/submit' || url.origin !== a.ownerDocument.location?.origin) return null;
-  // Reuse observed URL formats, but do not carry over any old problem-specific parameters.
-  const query = new URLSearchParams();
-  if (url.searchParams.has('problemCode')) query.set('problemCode', `${p.contestId}${p.index}`);
-  else if (url.searchParams.has('contestId') && url.searchParams.has('problemIndex')) {
-    query.set('contestId', String(p.contestId));
-    query.set('problemIndex', p.index);
+  if (url.origin !== a.ownerDocument.location?.origin) return null;
+  let href: string;
+  if (/^\/problemset\/submit\/\d+\/[A-Za-z0-9]+\/?$/.test(url.pathname)) {
+    href = `/problemset/submit/${p.contestId}/${p.index}`;
+  } else if (url.pathname === '/problemset/submit') {
+    const query = new URLSearchParams();
+    if (url.searchParams.has('problemCode')) query.set('problemCode', `${p.contestId}${p.index}`);
+    else if (url.searchParams.has('contestId') && url.searchParams.has('problemIndex')) {
+      query.set('contestId', String(p.contestId)); query.set('problemIndex', p.index);
+    } else {
+      // Native submit page also supports the path-based, preselected form.
+      href = `/problemset/submit/${p.contestId}/${p.index}`;
+    }
+    href ??= url.pathname + '?' + query.toString();
+  } else if (/^\/contest\/\d+\/submit(?:\/[A-Za-z0-9]+)?\/?$/.test(url.pathname)) {
+    href = `/problemset/submit/${p.contestId}/${p.index}`;
   } else return null;
-  url.search = query.toString();
   const link = cleanClone(a);
-  link.setAttribute('href', url.pathname + url.search);
-  link.removeAttribute('title');
+  link.setAttribute('href', href);
+  link.title = 'Submit solution';
   link.setAttribute('aria-label', 'Submit solution');
   return link;
+}
+
+/* Preserve action icon markup from the live row, without copying a
+ * favourite entity ID or implying that it will toggle an unknown favourite. */
+function fillActions(cell: HTMLTableCellElement, source: HTMLTableCellElement, p: ArchiveProblem) {
+  const doc = cell.ownerDocument;
+  const problemHref = `/problemset/problem/${p.contestId}/${p.index}`;
+  const actions: HTMLElement[] = [];
+  const candidates = Array.from(source.querySelectorAll<HTMLElement>('a[href], img, button, [role=button]'));
+  for (const node of candidates) {
+    if (node.parentElement?.closest('a[href], button, [role=button]') && source.contains(node.parentElement.closest('a[href], button, [role=button]'))) continue;
+    const submit = node.tagName === 'A' ? nativeSubmitLink(node as HTMLAnchorElement, p) : null;
+    if (submit) { actions.push(submit); continue; }
+    const icon = node.tagName === 'IMG' ? node : node.querySelector('img');
+    if (!icon) continue;
+    const description = [node.className, node.getAttribute('title'), node.getAttribute('aria-label'), icon.getAttribute('src'), icon.getAttribute('class'), icon.getAttribute('title'), icon.getAttribute('alt')].join(' ');
+    if (/submit|send|paper.?plane/i.test(description)) {
+      const link = makeLink(doc, `/problemset/submit/${p.contestId}/${p.index}`, '');
+      link.title = 'Submit solution';
+      link.append(cleanClone(icon));
+      actions.push(link);
+    } else if (/add.to.favou?rite|favou?rite|star/i.test(description) && !/remove.from.favou?rite|favou?rited|starred|filled.star/i.test(description)) {
+      // The archive API does not expose the actual internal favourite ID/state.
+      // Keep the recognizable empty star, linking to the problem's own control.
+      const link = node.tagName === 'A' ? cleanClone(node as HTMLAnchorElement, false) : makeLink(doc, problemHref, '');
+      link.setAttribute('href', problemHref);
+      for (const cls of Array.from(link.classList)) if (/favou?rite|star/i.test(cls)) link.classList.remove(cls);
+      link.title = 'Open problem to manage favourites';
+      link.setAttribute('aria-label', link.title);
+      const copy = cleanClone(icon);
+      for (const cls of Array.from(copy.classList)) if (/favou?rite|star/i.test(cls)) copy.classList.remove(cls); // don't bind stale favourite actions
+      copy.removeAttribute('title');
+      copy.setAttribute('alt', '');
+      link.append(copy);
+      actions.push(link);
+    }
+  }
+  cell.replaceChildren();
+  actions.forEach((action, index) => { if (index) cell.append(' '); cell.append(action); });
 }
 
 /*
@@ -129,7 +208,7 @@ function nativeSubmitLink(a: HTMLAnchorElement, p: ArchiveProblem): HTMLAnchorEl
  * original page's rows are never cloned when they can be reused directly.
  * Favourite widgets have problem-specific state/handlers, so do not copy them.
  */
-export function makeArchiveRow(table: HTMLTableElement, template: HTMLTableRowElement, p: ArchiveProblem, hideTags: boolean, status: PersonalStatus = 'untouched'): HTMLTableRowElement {
+export function makeArchiveRow(table: HTMLTableElement, template: HTMLTableRowElement, p: ArchiveProblem, hideTags: boolean, status: PersonalStatus = 'untouched', tagPrototype?: HTMLTableCellElement): HTMLTableRowElement {
   const doc = table.ownerDocument;
   const row = cleanClone(template, false);
   const href = `/problemset/problem/${p.contestId}/${p.index}`;
@@ -147,7 +226,7 @@ export function makeArchiveRow(table: HTMLTableElement, template: HTMLTableRowEl
       let a = problemLink(cell);
       if (!a) { a = makeLink(doc, href, ''); cell.prepend(a); }
       setProblemLink(a, href, i === idCol ? `${p.contestId}${p.index}` : p.name);
-      if (i !== idCol) fillTags(cell, hideTags ? [] : p.tags, a);
+      if (i !== idCol) fillTags(cell, hideTags ? [] : p.tags, a, tagPrototype);
       // Unrecognised links and action widgets may refer to the template problem.
       for (const link of Array.from(cell.querySelectorAll<HTMLAnchorElement>('a[href]'))) {
         if (link !== a && !tagLinks(cell).includes(link)) link.remove();
@@ -169,8 +248,7 @@ export function makeArchiveRow(table: HTMLTableElement, template: HTMLTableRowEl
       a.removeAttribute('title');
       updateSolvedCount(a, p.solvedCount);
     } else {
-      const submits = Array.from(source.querySelectorAll<HTMLAnchorElement>('a[href]')).map(a => nativeSubmitLink(a, p)).filter((a): a is HTMLAnchorElement => !!a);
-      cell.replaceChildren(...submits);
+      fillActions(cell, source, p);
     }
   });
   return row;

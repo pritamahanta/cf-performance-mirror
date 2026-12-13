@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { createPortal } from 'react-dom';
 import { ALL_CF_TAGS } from '../domain/friction';
 import { buildPersonalProblems, chooseUnsolved, DEFAULT_ARCHIVE_FILTERS, filterArchive, personalStatus, problemKey, readNativeArchiveFilters, matchesAttemptScope, type AttemptSource, type ArchiveFilters, type ArchiveProblem, type PersonalProblem } from '../domain/problemset';
-import { makeArchiveRow, nativeProblemRows } from '../content/problemsetMount';
+import { makeArchiveRow, nativeProblemRows, nativeProblemNameLink } from '../content/problemsetMount';
 import { fetchContests, fetchProblemArchive, fetchUserSubmissions, fetchUserRating, UserFacingError } from '../services/codeforcesApi';
 import { useTheme } from '../hooks/useTheme';
 import { loadProblemArchive } from '../services/problemArchiveCache';
@@ -156,19 +156,10 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
   useLayoutEffect(() => {
     if (!data || !originals.length) return;
     const template = originals[0].row;
-    const header = Array.from(table.rows).find(r => r.querySelector('th')) ?? (table.rows[0] !== template ? table.rows[0] : undefined);
-    const oldEdges: HTMLElement[] = [];
-    const copyNativeEdgeClasses = (previous: HTMLElement | undefined, cell: HTMLElement) => {
-      for (const cls of ['dark', 'light', 'right', 'top', 'bottom']) {
-        if (previous?.classList.contains(cls)) cell.classList.add(cls);
-      }
-      if (previous?.classList.contains('right')) {
-        previous.classList.remove('right'); oldEdges.push(previous);
-      }
-    };
-    const oldHeaderEdge = header?.cells[header.cells.length - 1];
-    const label = filters.showSubmissions ? header?.appendChild(document.createElement('th')) : undefined;
-    if (label) { label.textContent = 'My submissions'; label.scope = 'col'; label.className = 'cfpm-ps-native-cell'; copyNativeEdgeClasses(oldHeaderEdge, label); }
+    // Reuse a real tag wrapper even when the chosen row is an unattempted
+    // problem whose tags are hidden by Codeforces' native settings.
+    const tagPrototype = originals.map(({ row }) => nativeProblemNameLink(row)?.closest<HTMLTableCellElement>('td'))
+      .find(cell => cell?.querySelector('a[href*="tags="]')) ?? undefined;
     const inserted: HTMLTableRowElement[] = [];
     const parent = originals[0].parent;
     const originalMap = new Map(originals.map(r => [r.key, r.row]));
@@ -179,25 +170,30 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
         const key = problemKey(p.contestId,p.index);
         const entry = data.personal.get(key);
         const nativeTemplate = originals[index % originals.length].row;
-        const row = originalMap.get(key) ?? makeArchiveRow(table, nativeTemplate, p, native.hideUnsolvedTags && !entry?.solved, personalStatus(entry));
+        const row = originalMap.get(key) ?? makeArchiveRow(table, nativeTemplate, p, native.hideUnsolvedTags && !entry?.solved, personalStatus(entry), tagPrototype);
         if (!originalMap.has(key)) inserted.push(row);
         parent.appendChild(row);
         return { row, key };
       });
       if (!rows.length) {
         const empty = document.createElement('tr');
-        const cell = empty.insertCell(); cell.colSpan = template.cells.length + Number(filters.showSubmissions); cell.textContent = 'No matching problems.'; parent.appendChild(empty); inserted.push(empty);
+        const cell = empty.insertCell(); cell.colSpan = template.cells.length; cell.textContent = 'No matching problems.'; parent.appendChild(empty); inserted.push(empty);
       }
     }
-    const next = (filters.showSubmissions ? rows : []).map(({ row, key }) => {
-      const oldEdge = row.cells[row.cells.length - 1];
-      const cell = row.insertCell(); cell.className = 'cfpm-ps-native-cell'; copyNativeEdgeClasses(oldEdge, cell); return { cell, key };
+    const next = (filters.showSubmissions ? rows : []).flatMap(({ row, key }) => {
+      const entry = data.personal.get(key);
+      const link = nativeProblemNameLink(row);
+      if (!entry?.submissions.length || !link) return [];
+      // Attach to the native title wrapper without adding or resizing columns.
+      const cell = document.createElement('span');
+      cell.className = 'cfpm-ps-attempt-host';
+      link.after(cell);
+      return [{ cell, key }];
     });
     table.classList.toggle('cfpm-ps-hide-rating', filters.hideRating);
     setCells(next);
     return () => {
-      label?.remove(); next.forEach(({ cell }) => cell.remove());
-      oldEdges.forEach(cell => cell.classList.add('right'));
+      next.forEach(({ cell }) => cell.remove());
       inserted.forEach(row => row.remove());
       if (custom) {
         // Restore precise native row order and even native event handlers.
@@ -233,13 +229,14 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
   const activeCount = [filters.status !== 'all', filters.division !== 'all', !!filters.positions.trim(), filters.minErrors > 0, filters.exclude.length > 0, filters.errorsFirst, filters.hideRating, filters.source !== 'all', filters.months !== 'all'].filter(Boolean).length;
   const advancedCount = [draft.minErrors > 0, draft.exclude.length > 0, draft.errorsFirst, draft.hideRating, draft.source !== 'all', draft.months !== 'all'].filter(Boolean).length;
   function submissionCell(entry?: PersonalProblem) {
+    if (!entry) return null;
     const status = personalStatus(entry);
-    const color = status === 'solved' ? theme.solvedBadgeText : status === 'upsolved' ? theme.accentBlue : status === 'attempted' ? theme.waBadgeText : theme.muted;
-    return <div className="cfpm-ps-personal">
-      {entry ? <button type="button" className="cfpm-ps-link" title="View submissions and source code" onClick={e => { e.stopPropagation(); setPopup({ anchor: e.currentTarget, submissions: entry.submissions }); }}>{entry.submissions.length}</button> : <span>—</span>}
-      {entry && <span title="Judged unsuccessful submissions" style={{ color: entry.errors ? theme.waBadgeText : theme.muted }}> · {entry.errors} err</span>}
-      <small style={{ color }}>{STATUS_LABEL[status]}</small>
-    </div>;
+    const explanation = `${entry.submissions.length} submissions · ${entry.errors} unsuccessful · ${STATUS_LABEL[status]}`;
+    return <button type="button" className="cfpm-ps-attempts" title={explanation} aria-label={`View ${explanation}`}
+      onClick={e => { e.stopPropagation(); setPopup({ anchor: e.currentTarget, submissions: entry.submissions }); }}>
+      <span style={{ color: status === 'upsolved' ? theme.accentBlue : theme.muted }}>{entry.submissions.length}</span>
+      {entry.errors > 0 && <><span aria-hidden="true" style={{ color: theme.muted }}>·</span><span style={{ color: theme.waBadgeText }}>{entry.errors}</span></>}
+    </button>;
   }
   const popupVerdicts: SubmissionVerdicts = new Map(popup?.submissions.map(s => {
     const ok = s.verdict === 'OK';
@@ -294,7 +291,7 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
                 <label className="cfpm-ps-check"><input type="checkbox" checked={draft.hideRating} onChange={e => change('hideRating', e.target.checked)} /> Hide difficulty</label>
               </div>
             </details>
-            <label className="cfpm-ps-check"><input type="checkbox" checked={draft.showSubmissions} onChange={e => change('showSubmissions', e.target.checked)} /> Show my submissions</label>
+            <label className="cfpm-ps-check"><input type="checkbox" checked={draft.showSubmissions} onChange={e => change('showSubmissions', e.target.checked)} /> Show attempts beside names</label>
             <div className="cfpm-ps-actions">
               <button type="button" onClick={() => apply({ ...defaults, showSubmissions: draft.showSubmissions })}>Clear filters</button>
               <button type="button" className="cfpm-ps-apply" style={{ background: theme.btnActiveBg, color: theme.btnActiveText, borderColor: theme.btnActiveBorder }}
