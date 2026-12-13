@@ -29,6 +29,7 @@ test('native filter UI updates one existing table and restores original rows', a
     else throw new Error('unexpected fetch '+url);
     return new Response(JSON.stringify({status:'OK',result}));
   });
+  w.sessionStorage.setItem('cfpm:problemset:filters:example', JSON.stringify({enabled:false,filters:{exclude:['dp'],errorsFirst:false}}));
   const table = w.document.querySelector<HTMLTableElement>('table.problems')!;
   const nativeRow = w.document.getElementById('native-row');
   const favorite = w.document.getElementById('favorite');
@@ -67,17 +68,32 @@ test('native filter UI updates one existing table and restores original rows', a
       const select = control(label) as HTMLSelectElement;
       select.value = value; select.dispatchEvent(new w.Event('change',{bubbles:true}));
     });
-    const topicSelect = control('Exclude topics') as HTMLSelectElement;
-    assert.equal(Array.from(topicSelect.options).find(o=>o.value==='dp')?.disabled,true);
+    const topicSelect = control('Include topics') as HTMLSelectElement;
+    assert.ok(Array.from(topicSelect.options).some(o=>o.value==='dp'));
+    assert.equal(control('Exclude topics'),undefined);
+    const selectOptions = () => Array.from((control('Sort by') as HTMLSelectElement).options).map(o=>o.value);
+    assert.deepEqual(selectOptions(),['default','rating-asc','rating-desc','errors-asc','errors-desc']);
+    await selectValue('Include topics','dp');
+    assert.ok(button('dp ×'));
+    await act(async () => button('dp ×').click());
+    await selectValue('Include topics','math');
+    assert.match(w.document.querySelector('#cfpm-ps-filter-panel')!.textContent ?? '',/No matching problems/);
+    await act(async () => button('math ×').click());
     await selectValue('Submission activity','contest');
     await selectValue('Submission period','3');
-    await act(async () => (control('Sort by wrong attempts') as HTMLInputElement).click());
+    await selectValue('Sort by','errors-asc');
     await act(async () => {status.value='untouched';status.dispatchEvent(new w.Event('change',{bubbles:true}));});
-    for (const label of ['Submission activity','Submission period','Minimum wrong attempts','Sort by wrong attempts','Show attempts beside names']) {
+    for (const label of ['Submission activity','Submission period','Minimum wrong attempts','Show attempts beside names']) {
       assert.equal(control(label),undefined,label);
     }
-    assert.ok(control('Exclude topics'));
-    assert.ok(control('Hide difficulty'));
+    assert.ok(control('Include topics'));
+    assert.ok(control('Hide ratings'));
+    assert.ok(control('Hide solved count'));
+    assert.deepEqual(selectOptions(),['default','rating-asc','rating-desc']);
+    assert.equal((control('Sort by') as HTMLSelectElement).value,'default');
+    await selectValue('Sort by','rating-desc');
+    await act(async () => (control('Hide ratings') as HTMLInputElement).click());
+    await act(async () => (control('Hide solved count') as HTMLInputElement).click());
     assert.equal(w.document.querySelector('#cfpm-ps-filter-panel progress'),null);
     assert.match(w.document.querySelector('#cfpm-ps-filter-panel')!.textContent ?? '',/1 matching/);
     assert.equal(button('Apply').disabled,false);
@@ -87,14 +103,20 @@ test('native filter UI updates one existing table and restores original rows', a
     assert.equal(saved.filters.source,'all');
     assert.equal(saved.filters.months,'all');
     assert.equal(saved.filters.minErrors,0);
-    assert.equal(saved.filters.errorsFirst,false);
+    assert.equal(saved.filters.sort,'rating-desc');
+    assert.equal(saved.filters.include.length,0);
+    assert.equal('exclude' in saved.filters,false);
+    assert.ok(table.classList.contains('cfpm-ps-hide-rating'));
+    assert.ok(table.classList.contains('cfpm-ps-hide-solved-count'));
+    assert.equal(table.rows[1].cells.length,5);
     await act(async () => trigger.click());
     const statusAfterUntouched = w.document.querySelector<HTMLSelectElement>('#cfpm-ps-filter-panel select')!;
     await act(async () => {statusAfterUntouched.value='attempted';statusAfterUntouched.dispatchEvent(new w.Event('change',{bubbles:true}));});
     assert.equal((control('Submission activity') as HTMLSelectElement).value,'all');
     assert.equal((control('Submission period') as HTMLSelectElement).value,'all');
     assert.equal((control('Minimum wrong attempts') as HTMLInputElement).value,'0');
-    assert.equal((control('Sort by wrong attempts') as HTMLInputElement).checked,false);
+    assert.equal((control('Sort by') as HTMLSelectElement).value,'rating-desc');
+    assert.deepEqual(selectOptions(),['default','rating-asc','rating-desc','errors-asc','errors-desc']);
     await act(async () => {statusAfterUntouched.value='solved';statusAfterUntouched.dispatchEvent(new w.Event('change',{bubbles:true}));});
     assert.equal(button('Random unsolved problem'),undefined);
     const nativeHide = w.document.querySelector<HTMLInputElement>('input[name="hideSolved"]')!;
@@ -143,6 +165,8 @@ test('native filter UI updates one existing table and restores original rows', a
     assert.equal(w.document.getElementById('favorite'),favorite);
     assert.equal(table.rows[1].querySelector('.cfpm-ps-attempt-host'),null);
     assert.equal(w.document.getElementById('native-next')?.hidden,false);
+    assert.equal(table.classList.contains('cfpm-ps-hide-rating'),false);
+    assert.equal(table.classList.contains('cfpm-ps-hide-solved-count'),false);
     await act(async () => Array.from(w.document.querySelectorAll('#cfpm-ps-filter-panel label')).find(l => l.textContent?.includes('Show attempts beside names'))!.querySelector('input')!.click());
     await act(async () => button('Apply').click());
     assert.equal(table.rows[1].cells.length,5);

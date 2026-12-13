@@ -12,6 +12,12 @@ export interface PersonalProblem {
 export type PersonalStatus = 'untouched' | 'attempted' | 'solved' | 'upsolved';
 export type PersonalFilterStatus = 'all' | 'untouched' | 'attempted' | 'attempted-unsolved' | 'solved';
 export type StatusScope = 'all' | 'contest' | 'practice';
+export type PersonalSort = 'default' | 'rating-asc' | 'rating-desc' | 'errors-asc' | 'errors-desc';
+
+export function normalizePersonalSort(sort: unknown, legacyErrorsFirst: unknown = false): PersonalSort {
+  if (sort === 'default' || sort === 'rating-asc' || sort === 'rating-desc' || sort === 'errors-asc' || sort === 'errors-desc') return sort;
+  return legacyErrorsFirst === true ? 'errors-desc' : 'default';
+}
 
 export function normalizePersonalStatus(status: unknown, scope: unknown): { status: PersonalFilterStatus; statusScope: StatusScope } {
   // Migrate previous saved dropdown values to the five simplified choices.
@@ -34,13 +40,12 @@ export interface ArchiveFilters {
   minRating: string;
   maxRating: string;
   include: string[];
-  exclude: string[];
   match: 'all' | 'any';
-  sort: 'newest' | 'errors' | 'rating-asc' | 'rating-desc' | 'solved-count' | 'solved-count-asc';
+  sort: 'newest' | 'errors' | 'errors-asc' | 'errors-desc' | 'rating-asc' | 'rating-desc' | 'solved-count' | 'solved-count-asc';
 }
 export const DEFAULT_ARCHIVE_FILTERS: ArchiveFilters = {
   status: 'all', statusScope: 'all', division: 'all', positions: '', minErrors: 0, minRating: '', maxRating: '',
-  include: [], exclude: [], match: 'all', sort: 'newest',
+  include: [], match: 'all', sort: 'newest',
 };
 export function problemKey(contestId: number, index: string): string {
   return `${contestId}-${index.toUpperCase()}`;
@@ -72,11 +77,11 @@ export function matchesAttemptScope(entry: PersonalProblem | undefined, contests
  * invariant across changes, saved settings and application, not just the UI. */
 export function normalizePersonalFilterContext<T extends {
   status: PersonalFilterStatus; statusScope: StatusScope; source: AttemptSource;
-  months: string; minErrors: number; errorsFirst: boolean;
+  months: string; minErrors: number; sort: PersonalSort;
 }>(filters: T): T {
   const normalized = { ...filters, ...normalizePersonalStatus(filters.status, filters.statusScope) };
   return normalized.status === 'untouched'
-    ? { ...normalized, source: 'all', months: 'all', minErrors: 0, errorsFirst: false }
+    ? { ...normalized, source: 'all', months: 'all', minErrors: 0, sort: normalized.sort === 'errors-asc' || normalized.sort === 'errors-desc' ? 'default' : normalized.sort }
     : normalized;
 }
 
@@ -97,27 +102,11 @@ export function invalidProblemPositions(value: string, archive: readonly Archive
   return tokens.filter(token => !indexes.has(token));
 }
 
-/* Native includes are authoritative. For OR, excluding some of the native
- * topics is fine as long as at least one selected topic remains possible. */
-export function canExcludeTopic(tag: string, exclusions: readonly string[], native: Partial<ArchiveFilters>): boolean {
-  const required = native.include ?? [];
-  if (!required.includes(tag)) return true;
-  if (native.match !== 'any') return false;
-  return required.some(topic => topic !== tag && !exclusions.includes(topic));
-}
-
-export function personalFilterConflicts(filters: { status: PersonalFilterStatus; exclude: readonly string[] }, native: Partial<ArchiveFilters>): string[] {
-  const messages: string[] = [];
-  if (filters.status === 'solved' && native.status === 'unsolved') {
-    messages.push('Turn off Codeforces’ Hide solved setting to select Solved.');
-  }
-  const included = native.include ?? [];
-  if (included.length && (native.match === 'any'
-    ? included.every(tag => filters.exclude.includes(tag))
-    : included.some(tag => filters.exclude.includes(tag)))) {
-    messages.push('Excluded topics conflict with the native topic filter. Remove an exclusion or change the native filter.');
-  }
-  return messages;
+/* Native hide-solved is authoritative; includes intersect rather than
+ * contradict each other, so empty topic combinations only need a preview. */
+export function personalFilterConflicts(filters: { status: PersonalFilterStatus }, native: Partial<ArchiveFilters>): string[] {
+  return filters.status === 'solved' && native.status === 'unsolved'
+    ? ['Turn off Codeforces’ Hide solved setting to select Solved.'] : [];
 }
 
 export function buildPersonalProblems(submissions: readonly CodeforcesSubmission[], contests: ReadonlyMap<number, CodeforcesContest>): Map<string, PersonalProblem> {
@@ -179,13 +168,15 @@ export function filterArchive(archive: readonly ArchiveProblem[], personal: Read
     if (filters.minRating !== '' && (!p.rating || p.rating < Number(filters.minRating))) return false;
     if (filters.maxRating !== '' && (!p.rating || p.rating > Number(filters.maxRating))) return false;
     if (filters.include.length && !filters.include[filters.match === 'all' ? 'every' : 'some'](tag => p.tags.includes(tag))) return false;
-    if (filters.exclude.some(tag => p.tags.includes(tag))) return false;
     return true;
   });
   if (!sortResults) return result;
   const newest = (a: ArchiveProblem, b: ArchiveProblem) => b.contestId - a.contestId || a.index.localeCompare(b.index, undefined, { numeric: true });
   return result.sort((a, b) => {
-    if (filters.sort === 'errors') return (personal.get(problemKey(b.contestId, b.index))?.errors ?? 0) - (personal.get(problemKey(a.contestId, a.index))?.errors ?? 0) || newest(a,b);
+    if (filters.sort === 'errors' || filters.sort === 'errors-asc' || filters.sort === 'errors-desc') {
+      const difference = (personal.get(problemKey(a.contestId, a.index))?.errors ?? 0) - (personal.get(problemKey(b.contestId, b.index))?.errors ?? 0);
+      return (filters.sort === 'errors-asc' ? difference : -difference) || newest(a,b);
+    }
     if (filters.sort === 'rating-asc' || filters.sort === 'rating-desc') {
       if (a.rating == null || b.rating == null) return Number(a.rating == null) - Number(b.rating == null) || newest(a,b);
       return (filters.sort === 'rating-asc' ? a.rating - b.rating : b.rating - a.rating) || newest(a,b);

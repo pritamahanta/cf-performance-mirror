@@ -512,6 +512,7 @@
 .cfpm-ps-pagination { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin: 8px 0; }
  .cfpm-ps-controls progress { width: 100%; }
 .cfpm-ps-hide-rating .ProblemRating { visibility: hidden; }
+.cfpm-ps-hide-solved-count td a[href*="/problemset/status/"] { visibility: hidden; }
 
 /* Compact right-aligned archive controls; dropdown never changes table width. */
 #cfpm-problemset { position: relative; margin: 0 0 7px; }

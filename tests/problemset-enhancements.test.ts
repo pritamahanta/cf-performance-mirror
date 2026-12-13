@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
-import { buildPersonalProblems, chooseUnsolved, DEFAULT_ARCHIVE_FILTERS, filterArchive, parseArchive, personalStatus, readNativeArchiveFilters, normalizePersonalStatus, normalizePersonalFilterContext, canExcludeTopic, personalFilterConflicts, invalidProblemPositions, problemPositionTokens, type ArchiveProblem } from '../src/domain/problemset.ts';
+import { buildPersonalProblems, chooseUnsolved, DEFAULT_ARCHIVE_FILTERS, filterArchive, parseArchive, personalStatus, readNativeArchiveFilters, normalizePersonalStatus, normalizePersonalFilterContext, normalizePersonalSort, personalFilterConflicts, invalidProblemPositions, problemPositionTokens, type ArchiveProblem } from '../src/domain/problemset.ts';
 import { findProblemsetTable, mountProblemsetHost, nativeProblemRows, makeArchiveRow } from '../src/content/problemsetMount.ts';
 import type { CodeforcesSubmission, CodeforcesContest } from '../src/types/codeforces.ts';
 
@@ -66,26 +66,38 @@ test('legacy status selections migrate to valid new options without hidden scope
 });
 
 test('untouched clears only incompatible submission filters and preserves display preferences', () => {
-  const saved = { status:'untouched' as const, statusScope:'contest' as const, source:'rated' as const, months:'3', minErrors:4, errorsFirst:true, exclude:['dp'], showSubmissions:true };
+  const saved = { status:'untouched' as const, statusScope:'contest' as const, source:'rated' as const, months:'3', minErrors:4, sort:'errors-desc' as const, include:['dp'], showSubmissions:true };
   assert.deepEqual(normalizePersonalFilterContext(saved), {
-    ...saved, statusScope:'all', source:'all', months:'all', minErrors:0, errorsFirst:false,
+    ...saved, statusScope:'all', source:'all', months:'all', minErrors:0, sort:'default',
   });
   const solved = {...saved,status:'solved' as const,statusScope:'practice' as const,source:'contest' as const};
   assert.deepEqual(normalizePersonalFilterContext(solved),solved); // original attempt + outside solve is meaningful
 });
 
-test('native filters prevent contradictions without blocking valid OR combinations', () => {
-  const and = { include:['dp','graphs'], match:'all' as const };
-  const or = {...and,match:'any' as const};
-  assert.equal(canExcludeTopic('dp',[],and),false);
-  assert.equal(canExcludeTopic('math',[],and),true);
-  assert.equal(canExcludeTopic('dp',[],or),true);
-  assert.equal(canExcludeTopic('graphs',['dp'],or),false);
-  assert.equal(personalFilterConflicts({status:'all',exclude:['dp']},or).length,0);
-  assert.equal(personalFilterConflicts({status:'all',exclude:['dp','graphs']},or).length,1);
-  assert.equal(personalFilterConflicts({status:'all',exclude:['dp']},and).length,1);
-  assert.equal(personalFilterConflicts({status:'solved',exclude:[]},{status:'unsolved'}).length,1);
-  assert.equal(personalFilterConflicts({status:'untouched',exclude:[]},{status:'unsolved'}).length,0);
+test('native hide-solved restriction remains and personal includes intersect native filters', () => {
+  assert.equal(personalFilterConflicts({status:'solved'},{status:'unsolved'}).length,1);
+  assert.equal(personalFilterConflicts({status:'untouched'},{status:'unsolved'}).length,0);
+  const native = filterArchive(archive,personal,contests,{...DEFAULT_ARCHIVE_FILTERS,include:['dp','math'],match:'any'});
+  assert.deepEqual(filterArchive(native,personal,contests,{...DEFAULT_ARCHIVE_FILTERS,include:['dp','graphs']}).map(p=>p.index),['E']);
+  const required = filterArchive(archive,personal,contests,{...DEFAULT_ARCHIVE_FILTERS,include:['dp']});
+  assert.deepEqual(filterArchive(required,personal,contests,{...DEFAULT_ARCHIVE_FILTERS,include:['math']}),[]);
+});
+
+test('both rating and wrong-attempt sorts work in either direction, with stable ties', () => {
+  assert.deepEqual(select({sort:'rating-asc'}), ['A','C1','D','E','F']);
+  assert.deepEqual(select({sort:'rating-desc'}), ['F','E','A','C1','D']);
+  assert.deepEqual(select({sort:'errors-asc'}), ['F','A','E','C1','D']);
+  assert.deepEqual(select({sort:'errors-desc'}), ['E','C1','D','F','A']);
+  const unrated = {...problem(300,'G'),rating:undefined};
+  for (const sort of ['rating-asc','rating-desc'] as const) {
+    assert.equal(filterArchive([...archive,unrated],personal,contests,{...DEFAULT_ARCHIVE_FILTERS,sort}).at(-1)?.index,'G');
+  }
+  assert.equal(normalizePersonalSort(undefined,true),'errors-desc');
+  assert.equal(normalizePersonalSort('rating-asc',true),'rating-asc');
+  assert.equal(normalizePersonalSort(undefined,false),'default');
+  const base = {status:'untouched' as const,statusScope:'all' as const,source:'all' as const,months:'all',minErrors:0};
+  assert.equal(normalizePersonalFilterContext({...base,sort:'errors-asc' as const}).sort,'default');
+  assert.equal(normalizePersonalFilterContext({...base,sort:'rating-desc' as const}).sort,'rating-desc');
 });
 
 test('problem positions are normalized, deduplicated and validated against the archive', () => {
@@ -97,7 +109,7 @@ test('problem positions are normalized, deduplicated and validated against the a
 test('filters and sorting span the archive, including split problem positions', () => {
   assert.deepEqual(select({division:'Div2',positions:'C,D',minErrors:1}), ['C1','D']);
   assert.deepEqual(select({include:['dp','graphs'],match:'all'}), ['E']);
-  assert.deepEqual(select({include:['dp','math'],match:'any',exclude:['graphs'],minRating:'1600'}), ['F']);
+  assert.deepEqual(select({include:['dp','math'],match:'any',minRating:'1600'}), ['E','F']);
   assert.deepEqual(select({sort:'errors'}), ['E','C1','D','F','A']);
   assert.equal(chooseUnsolved(archive,personal,() => 0)?.index,'D');
   assert.equal(chooseUnsolved(archive.slice(0,2),personal),undefined);
