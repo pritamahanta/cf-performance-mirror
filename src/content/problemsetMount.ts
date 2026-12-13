@@ -253,30 +253,3 @@ export function makeArchiveRow(table: HTMLTableElement, template: HTMLTableRowEl
   });
   return row;
 }
-
-/* Read real Codeforces form controls, rather than inventing a separate theme. */
-export function nativeProblemsetControlStyles(doc: Document): { form: import('react').CSSProperties; button: import('react').CSSProperties } {
-  const controls = Array.from(doc.querySelectorAll<HTMLElement>('#sidebar button, #sidebar input[type="submit"], #sidebar input[type="button"]'));
-  const apply = controls.find(control => /^(apply|применить)$/i.test((control.getAttribute('value') || control.textContent || '').trim()));
-  const form = apply?.closest('form, .roundbox') ?? doc.getElementById('sidebar');
-  const view = doc.defaultView;
-  const formStyle = form && view?.getComputedStyle(form);
-  const buttonStyle = apply && view?.getComputedStyle(apply);
-  const fallbackForm = { fontSize: '13px' };
-  return {
-    form: formStyle ? { fontFamily: formStyle.fontFamily || undefined, fontSize: formStyle.fontSize || fallbackForm.fontSize, lineHeight: formStyle.lineHeight || undefined } : fallbackForm,
-    button: buttonStyle ? {
-      fontFamily: buttonStyle.fontFamily || undefined,
-      fontSize: buttonStyle.fontSize || '13px',
-      fontWeight: buttonStyle.fontWeight || undefined,
-      lineHeight: buttonStyle.lineHeight || undefined,
-      color: buttonStyle.color || undefined,
-      backgroundColor: buttonStyle.backgroundColor || undefined,
-      borderColor: buttonStyle.borderColor || undefined,
-      borderStyle: buttonStyle.borderStyle || undefined,
-      borderWidth: buttonStyle.borderWidth || undefined,
-      borderRadius: buttonStyle.borderRadius || undefined,
-      padding: buttonStyle.padding || undefined,
-    } : {},
-  };
-}

@@ -55,10 +55,11 @@ test('native filter UI updates one existing table and restores original rows', a
     assert.equal(w.document.querySelectorAll('#cfpm-ps-filter-panel details[open]').length,0);
     const status = w.document.querySelector<HTMLSelectElement>('#cfpm-ps-filter-panel select')!;
     assert.deepEqual(Array.from(status.options).map(o=>o.textContent),['All','Untouched','Touched','Unsolved','Solved']);
-    assert.equal(button('Apply').style.backgroundColor,'rgb(239, 239, 239)');
-    assert.equal(button('Apply').style.fontFamily,'Arial');
-    assert.equal(button('Clear filters').style.color,'rgb(20, 20, 20)');
-    assert.equal(w.document.querySelector<HTMLElement>('#cfpm-ps-filter-panel')!.style.fontSize,'13px');
+    // Previous CFPM styling, not the native form's computed inline styles.
+    assert.equal(button('Apply').style.fontFamily,'');
+    assert.equal(button('Clear filters').style.color,'');
+    assert.ok(button('Apply').style.background);
+    assert.equal(w.document.querySelector<HTMLElement>('#cfpm-ps-filter-panel')!.style.fontSize,'');
     const scopeSelect = () => Array.from(w.document.querySelectorAll<HTMLLabelElement>('#cfpm-ps-filter-panel label')).find(l=>l.textContent?.startsWith('When'))?.querySelector('select');
     assert.equal(scopeSelect(),undefined);
     await act(async () => {status.value='solved';status.dispatchEvent(new w.Event('change',{bubbles:true}));});
