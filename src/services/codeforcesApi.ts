@@ -152,7 +152,17 @@ async function fetchApiJson<T>(
 /* Retries go back through the same queue as initial requests. */
 const CALL_LIMIT_RETRIES = 2;
 
-async function get<T>(path: string): Promise<CodeforcesApiResponse<T>> {
+const inFlightPublicRequests = new Map<string, Promise<CodeforcesApiResponse<unknown>>>();
+
+function get<T>(path: string): Promise<CodeforcesApiResponse<T>> {
+  const existing = inFlightPublicRequests.get(path);
+  if (existing) return existing as Promise<CodeforcesApiResponse<T>>;
+  const request = getWithRetries<T>(path).finally(() => inFlightPublicRequests.delete(path));
+  inFlightPublicRequests.set(path, request);
+  return request;
+}
+
+async function getWithRetries<T>(path: string): Promise<CodeforcesApiResponse<T>> {
   for (let attempt = 0; ; attempt += 1) {
     const data = await queueCodeforcesRequest(() => fetchApiJson<T>(path));
 

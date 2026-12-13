@@ -547,8 +547,9 @@
 .cfpm-ps-trigger { display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; font: inherit; font-size: 12px; border: 1px solid; border-radius: 4px; cursor: pointer; }
 .cfpm-ps-count { display: inline-flex; align-items: center; justify-content: center; min-width: 17px; height: 17px; padding: 0 2px; box-sizing: border-box; border-radius: 9px; font-size: 10px; }
 .cfpm-ps-controls.cfpm-ps-floating { position: fixed; z-index: 10000; width: min(312px, calc(100vw - 16px)); overflow: auto; box-sizing: border-box; border: 1px solid; border-radius: 6px; padding: 12px; box-shadow: none; gap: 10px; }
-.cfpm-ps-field-row { display: grid; grid-template-columns: 1.2fr 1fr; gap: 8px; }
+.cfpm-ps-field-row { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 8px; align-items: end; }
 .cfpm-ps-field-row > label { min-width: 0; }
+.cfpm-ps-field-row > label:only-child { grid-column: 1 / -1; }
 .cfpm-ps-section { padding-top: 6px; border-top: 1px solid rgba(128,128,128,.25); }
 .cfpm-ps-section summary { font-weight: 600; cursor: pointer; }
 .cfpm-ps-section-content { display: grid; gap: 8px; padding-top: 8px; }

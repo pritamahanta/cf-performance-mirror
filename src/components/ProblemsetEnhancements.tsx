@@ -10,6 +10,7 @@ import type { CodeforcesContest, CodeforcesSubmission } from '../types/codeforce
 import { SubmissionPopup, type SubmissionVerdicts } from './friction/SubmissionPopup';
 
 const PAGE_SIZE = 50;
+const PERSONAL_PREFETCH_MAX_AGE = 30_000;
 const STATUS_LABEL = { untouched: 'Untouched', attempted: 'Attempted', solved: 'Solved', upsolved: 'Upsolved' };
 type Dataset = { personal: Map<string, PersonalProblem>; contests: Map<number, CodeforcesContest>; archive: ArchiveProblem[]; rated: Set<number> };
 type Popup = { anchor: HTMLElement; submissions: CodeforcesSubmission[] };
@@ -48,6 +49,11 @@ function checkboxByLabel(pattern: RegExp): boolean | undefined {
   });
   return input?.checked;
 }
+function publicArchive() {
+  let storage: Storage | undefined;
+  try { storage = sessionStorage; } catch { /* storage may be unavailable */ }
+  return loadProblemArchive(fetchProblemArchive, storage);
+}
 function nativeState() {
   return {
     filters: readNativeArchiveFilters(location.search,
@@ -63,7 +69,23 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
   const [data, setData] = useState<Dataset | null>(null);
   const [loading, setLoading] = useState(false);
   const mounted = useRef(true);
-  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const loadingRef = useRef(false);
+  const saveOnLoad = useRef(false);
+  const prefetched = useRef<{ data: Dataset; startedAt: number } | null>(null);
+  const freshPrefetch = () => {
+    const age = Date.now() - (prefetched.current?.startedAt ?? 0);
+    return prefetched.current && age >= 0 && age < PERSONAL_PREFETCH_MAX_AGE ? prefetched.current.data : null;
+  };
+  const hoverTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const idleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      clearTimeout(hoverTimer.current);
+      clearTimeout(idleTimer.current);
+    };
+  }, []);
   const [error, setError] = useState('');
   const [draft, setDraft] = useState<PersonalFilters>(saved.filters);
   const [filters, setFilters] = useState<PersonalFilters>(saved.filters);
@@ -75,20 +97,78 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
   const closePopup = useCallback(() => setPopup(null), []);
   const originals = useMemo(() => nativeProblemRows(table).map(r => ({ ...r, parent: r.row.parentNode!, next: r.row.nextSibling })), [table]);
 
-  async function loadPersonal() {
-    if (!handle || loading) return;
+  async function loadPersonal(prefetch = false) {
+    if (!handle || !mounted.current) return;
+    // Clicking during a prefetch joins the same load instead of issuing new
+    // requests. Background work alone never opts the user into personal filters.
+    if (!prefetch) saveOnLoad.current = true;
+    clearTimeout(idleTimer.current);
+    clearTimeout(hoverTimer.current);
+    hoverTimer.current = undefined;
+    if (loadingRef.current) return;
+    const warmed = freshPrefetch();
+    if (prefetch && warmed) return;
+    if (!prefetch && warmed) {
+      prefetched.current = null;
+      saveOnLoad.current = false;
+      setData(warmed); setError('');
+      save(handle, true, filters);
+      return;
+    }
+    prefetched.current = null;
+    loadingRef.current = true;
+    const startedAt = Date.now();
     setLoading(true); setError(''); closePopup();
     try {
-      const [submissions, contestList, archive, ratingHistory] = await Promise.all([fetchUserSubmissions(handle), fetchContests(), loadProblemArchive(fetchProblemArchive, (() => { try { return sessionStorage; } catch { return undefined; } })()), fetchUserRating(handle)]);
+      const [submissions, contestList, archive, ratingHistory] = await Promise.all([
+        fetchUserSubmissions(handle), fetchContests(), publicArchive(), fetchUserRating(handle),
+      ]);
       if (!mounted.current) return;
       const contests = new Map(contestList.map(c => [c.id, c]));
-      setData({ personal: buildPersonalProblems(submissions, contests), contests, archive, rated: new Set(ratingHistory.map(r => r.contestId)) });
-      save(handle, true, filters);
+      const dataset = { personal: buildPersonalProblems(submissions, contests), contests, archive, rated: new Set(ratingHistory.map(r => r.contestId)) };
+      if (saveOnLoad.current) {
+        setData(dataset);
+        save(handle, true, filters);
+      } else {
+        // Keep an unused prefetch in memory only. Never change the native
+        // table or saved filters until the user opens/uses the controls.
+        prefetched.current = { data: dataset, startedAt };
+      }
     } catch (e) {
       if (mounted.current) setError(e instanceof UserFacingError ? e.message : 'Could not load problemset data. Please retry.');
-    } finally { if (mounted.current) setLoading(false); }
+    } finally {
+      loadingRef.current = false;
+      saveOnLoad.current = false;
+      if (mounted.current) setLoading(false);
+    }
   }
-  useEffect(() => { if (saved.enabled && handle && (needsArchiveFilters(saved.filters) || saved.filters.showSubmissions || saved.filters.hideRating || saved.filters.hideSolvedCount)) void loadPersonal(); }, []);
+  useEffect(() => {
+    if (!handle) return;
+    if (saved.enabled && (needsArchiveFilters(saved.filters) || saved.filters.showSubmissions || saved.filters.hideRating || saved.filters.hideSolvedCount)) {
+      void loadPersonal();
+      return;
+    }
+    // Warm public data after initial rendering. Personal history starts on
+    // filter intent (or when saved filters already need it), not on every
+    // native page navigation where a user may never open Filters.
+    idleTimer.current = setTimeout(() => {
+      if (!mounted.current || loadingRef.current || document.visibilityState === 'hidden') return;
+      void fetchContests().catch(() => {});
+      void publicArchive().catch(() => {});
+    }, 700);
+    return () => clearTimeout(idleTimer.current);
+  }, []);
+  function schedulePersonalPrefetch() {
+    if (!handle || data || loadingRef.current || freshPrefetch() || hoverTimer.current !== undefined) return;
+    hoverTimer.current = setTimeout(() => {
+      hoverTimer.current = undefined;
+      if (mounted.current && !loadingRef.current) void loadPersonal(true);
+    }, 250);
+  }
+  function cancelHoverPrefetch() {
+    clearTimeout(hoverTimer.current);
+    hoverTimer.current = undefined;
+  }
   useEffect(() => {
     // Native settings may change through an AJAX checkbox; native tag/rating
     // filters and header sorting normally navigate and remount the extension.
@@ -301,11 +381,16 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
     <div className="cfpm-ps-toolbar" style={{ color: theme.text }}>
       <button ref={triggerRef} type="button" className="cfpm-ps-trigger"
         aria-expanded={open} aria-controls="cfpm-ps-filter-panel"
+        onPointerEnter={schedulePersonalPrefetch} onPointerLeave={cancelHoverPrefetch}
+        onFocus={schedulePersonalPrefetch} onBlur={cancelHoverPrefetch}
         style={{ color: theme.text, background: theme.btnBg, borderColor: theme.btnBorder }}
         onClick={() => {
           if (open) { setOpen(false); return; }
           setDraft(filters); setOpen(true);
-          if (!data && !loading && handle) void loadPersonal();
+          if (handle) {
+            if (!data) void loadPersonal();
+            else save(handle, true, filters);
+          }
         }}>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2" fill="currentColor"/><circle cx="15" cy="17" r="2" fill="currentColor"/></svg>
         Filters{activeCount > 0 && <span className="cfpm-ps-count" style={{ background: theme.btnActiveBg, color: theme.btnActiveText }}>{activeCount}</span>}
@@ -339,16 +424,20 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
             <details className="cfpm-ps-section"><summary>More filters{advancedCount > 0 ? ` (${advancedCount})` : ''}</summary>
               <div className="cfpm-ps-section-content">
                 {!untouched && <>
-                <label>Submission activity<select value={draft.source} onChange={e => change('source', e.target.value as AttemptSource)}>
-                  <option value="all">All activity</option><option value="contest">Original contest</option><option value="practice">Practice / virtual</option><option value="rated">Rated contests</option><option value="unrated">Unrated contests</option>
-                </select></label>
-                <label>Submission period<select value={draft.months} onChange={e => change('months', e.target.value)}>
-                  <option value="all">All time</option>{['1','3','6','12','24'].map(m => <option key={m} value={m}>Last {m} month{m === '1' ? '' : 's'}</option>)}
-                </select></label>
-                <small>Activity and period select previously submitted problems; counts and status remain all-time.</small>
-                <label>Minimum wrong attempts<input type="number" min={0} step={1} value={draft.minErrors} onChange={e => change('minErrors', Math.max(0, Math.floor(Number(e.target.value) || 0)))} /></label>
+                  <div className="cfpm-ps-field-row">
+                    <label>Submission activity<select value={draft.source} onChange={e => change('source', e.target.value as AttemptSource)}>
+                      <option value="all">All activity</option><option value="contest">Original contest</option><option value="practice">Practice / virtual</option><option value="rated">Rated contests</option><option value="unrated">Unrated contests</option>
+                    </select></label>
+                    <label>Submission period<select value={draft.months} onChange={e => change('months', e.target.value)}>
+                      <option value="all">All time</option>{['1','3','6','12','24'].map(m => <option key={m} value={m}>Last {m} month{m === '1' ? '' : 's'}</option>)}
+                    </select></label>
+                  </div>
+                  <small>Activity and period select previously submitted problems; counts and status remain all-time.</small>
                 </>}
-                <label>Include topics<select value="" title="Matches all selected topics" onChange={e => { if (e.target.value && !draft.include.includes(e.target.value)) change('include', [...draft.include, e.target.value]); }}><option value="">Add topic…</option>{ALL_CF_TAGS.filter(t => !draft.include.includes(t)).map(t => <option key={t}>{t}</option>)}</select></label>
+                <div className="cfpm-ps-field-row">
+                  {!untouched && <label>Minimum wrong attempts<input type="number" min={0} step={1} value={draft.minErrors} onChange={e => change('minErrors', Math.max(0, Math.floor(Number(e.target.value) || 0)))} /></label>}
+                  <label>Include topics<select value="" title="Matches all selected topics" onChange={e => { if (e.target.value && !draft.include.includes(e.target.value)) change('include', [...draft.include, e.target.value]); }}><option value="">Add topic…</option>{ALL_CF_TAGS.filter(t => !draft.include.includes(t)).map(t => <option key={t}>{t}</option>)}</select></label>
+                </div>
                 {draft.include.length > 0 && <div>{draft.include.map(t => <button key={t} type="button" className="cfpm-ps-chip" onClick={() => change('include', draft.include.filter(x => x !== t))}>{t} ×</button>)}</div>}
                 {([
                   { label: 'Sort by ratings', key: 'ratingOrder', initial: 'asc' },
@@ -372,7 +461,7 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
                 <label className="cfpm-ps-check" title="Hide the number of users who solved each problem"><input type="checkbox" checked={draft.hideSolvedCount} onChange={e => change('hideSolvedCount', e.target.checked)} /> Hide solved count</label>
               </div>
             </details>
-            {!untouched && <label className="cfpm-ps-check"><input type="checkbox" checked={draft.showSubmissions} onChange={e => change('showSubmissions', e.target.checked)} /> Show attempts beside names</label>}
+            {!untouched && <label className="cfpm-ps-check"><input type="checkbox" checked={draft.showSubmissions} onChange={e => change('showSubmissions', e.target.checked)} /> Show attempts</label>}
             {draftConflicts.length > 0 && <div role="alert" style={{ color: theme.waBadgeText }}>{draftConflicts.map(message => <div key={message}>{message}</div>)}</div>}
             {!draftConflicts.length && preview.length === 0 && <small>No matching problems for the selected filters.</small>}
             <div className="cfpm-ps-actions">

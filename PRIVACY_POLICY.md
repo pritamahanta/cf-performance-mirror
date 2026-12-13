@@ -23,13 +23,13 @@ Countdown alerts save the problem key, page URL, and deadline in the extension's
 browser storage. The notification and chime run locally. Chrome asks for permission
 when you enable desktop timer alerts in the toolbar popup. Firefox stores the desktop alert preference locally.
 
-## Problemset enhancements (on demand)
+## Problemset enhancements
 
 When you open Filters above the native Codeforces problemset table,
 the extension reads your logged-in handle from the page header and loads public
 submission history (`user.status`), rating history (`user.rating`), contest metadata (`contest.list`) and the
-public problem archive (`problemset.problems`). Submission history stays in page memory; public archive metadata is cached in
-sessionStorage for 15 minutes. The existing public contest list cache is reused. The opt-in
+public problem archive (`problemset.problems`). The extension warms public metadata on the problemset and can briefly prefetch personal history when users intend to open Filters. Submission and rating history stay in page memory; unused personal prefetches expire after 30 seconds. Only public archive metadata is cached in
+IndexedDB for 15 minutes across tabs, with a sessionStorage/in-memory fallback. The existing public contest list cache is reused. The opt-in
 choice and extra filters are saved in sessionStorage, per handle, in the tab.
 No authentication tokens, additional permissions, or third-party requests are involved.
 

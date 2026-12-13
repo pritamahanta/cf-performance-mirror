@@ -20,7 +20,9 @@ test('native filter UI updates one existing table and restores original rows', a
   const a = {contestId:100,index:'A',name:'Native A',tags:['dp'],rating:1500};
   const b = {contestId:200,index:'B',name:'Archive B',tags:['dp'],rating:1600};
   const c = {contestId:300,index:'C',name:'Excluded C',tags:['math'],rating:1600};
+  const apiCalls: string[] = [];
   setGlobal('fetch',async (url: string) => {
+    apiCalls.push(url);
     let result: unknown;
     if (url.includes('/user.status')) result = [{id:2,problem:b,contestId:200,creationTimeSeconds:1500,verdict:'WRONG_ANSWER',author:{participantType:'CONTESTANT'}},{id:3,problem:c,contestId:300,creationTimeSeconds:1500,verdict:'OK',author:{participantType:'CONTESTANT'}}];
     else if (url.includes('/user.rating')) result = [];
@@ -57,9 +59,22 @@ test('native filter UI updates one existing table and restores original rows', a
     const trigger = host.querySelector<HTMLButtonElement>('.cfpm-ps-trigger')!;
     assert.equal(trigger.getAttribute('aria-expanded'),'false');
     assert.equal(w.document.getElementById('cfpm-ps-filter-panel'),null);
+    // Intending to open Filters starts the same load; clicking while it
+    // is in flight must not start a duplicate or save an opt-in prematurely.
+    await act(async () => {
+      trigger.dispatchEvent(new w.MouseEvent('pointerover', { bubbles: true }));
+      await new Promise(r=>setTimeout(r,350));
+    });
+    assert.equal(w.document.getElementById('cfpm-ps-filter-panel'),null);
+    assert.ok(apiCalls.some(url=>url.includes('/user.status')), 'hover should start prefetch');
+    assert.equal(JSON.parse(w.sessionStorage.getItem('cfpm:problemset:filters:example')!).enabled,false);
     await act(async () => trigger.click());
     for (let i=0;i<100 && !button('Apply');i++) await act(async () => {await new Promise(r=>setTimeout(r,100));});
     assert.ok(button('Apply'));
+    for (const method of ['/user.status','/user.rating','/contest.list','/problemset.problems']) {
+      assert.equal(apiCalls.filter(url=>url.includes(method)).length,1,method);
+    }
+    assert.equal(JSON.parse(w.sessionStorage.getItem('cfpm:problemset:filters:example')!).enabled,true);
     assert.equal(table.rows.length,2);
     assert.equal(table.rows[1].cells.length,5);
     assert.equal(sidebar.innerHTML,sidebarMarkup);
@@ -121,6 +136,12 @@ test('native filter UI updates one existing table and restores original rows', a
       const select = control(label) as HTMLSelectElement;
       select.value = value; select.dispatchEvent(new w.Event('change',{bubbles:true}));
     });
+    const fieldRow = (label: string) => control(label)?.closest('.cfpm-ps-field-row');
+    assert.ok(fieldRow('Submission activity'));
+    assert.equal(fieldRow('Submission activity'),fieldRow('Submission period'));
+    assert.ok(fieldRow('Minimum wrong attempts'));
+    assert.equal(fieldRow('Minimum wrong attempts'),fieldRow('Include topics'));
+    assert.notEqual(fieldRow('Submission activity'),fieldRow('Minimum wrong attempts'));
     const topicSelect = control('Include topics') as HTMLSelectElement;
     assert.ok(Array.from(topicSelect.options).some(o=>o.value==='dp'));
     assert.equal(control('Exclude topics'),undefined);
@@ -177,6 +198,7 @@ test('native filter UI updates one existing table and restores original rows', a
       assert.equal(control(label),undefined,label);
     }
     assert.ok(control('Include topics'));
+    assert.equal(fieldRow('Include topics')?.children.length,1);
     assert.ok(control('Hide ratings'));
     assert.ok(control('Hide solved count'));
     assert.equal(sortErrors(),undefined);
