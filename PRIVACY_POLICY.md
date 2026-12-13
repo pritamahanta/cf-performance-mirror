@@ -25,7 +25,7 @@ when you enable desktop timer alerts in the toolbar popup.
 
 ## Problemset enhancements (on demand)
 
-When you click Show personal stats in the native Codeforces problemset filter,
+When you open Filters above the native Codeforces problemset table,
 the extension reads your logged-in handle from the page header and loads public
 submission history (`user.status`), rating history (`user.rating`), contest metadata (`contest.list`) and the
 public problem archive (`problemset.problems`). Submission history stays in page memory; public archive metadata is cached in

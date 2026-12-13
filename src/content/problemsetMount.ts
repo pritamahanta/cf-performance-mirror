@@ -13,17 +13,13 @@ export function nativeProblemRows(table: HTMLTableElement): { row: HTMLTableRowE
   });
 }
 
-/* Mount inside the existing filter box, not a second roundbox. */
+/* One compact toolbar directly above the native problem table. */
 export function mountProblemsetHost(table: HTMLTableElement, doc = document): HTMLElement | null {
-  if (doc.getElementById('cfpm-problemset')) return null;
-  const sidebar = doc.getElementById('sidebar');
-  const boxes = Array.from(sidebar?.querySelectorAll<HTMLElement>('.roundbox') ?? []);
-  const box = boxes.find(b => /filter problems|problem filter|фильтр задач|фильтр по задачам/i.test(b.querySelector('.caption')?.textContent ?? ''))
-    ?? boxes.find(b => b.querySelector('form[action*="problemset"], select[name*="tag" i], input[name*="tag" i], #tags'));
-  if (!box) return null;
+  if (doc.getElementById('cfpm-problemset') || !table.isConnected) return null;
   const host = doc.createElement('div');
   host.id = 'cfpm-problemset';
-  box.append(host);
+  // Keep the host outside the table/rounded frame; no layout or filter-form changes.
+  (table.closest('.datatable') ?? table).before(host);
   return host;
 }
 

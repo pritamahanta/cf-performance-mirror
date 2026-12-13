@@ -64,7 +64,7 @@ test('mount is restricted to native archive routes, preserves rows and does not 
   assert.ok(table);
   assert.deepEqual(nativeProblemRows(table).map(r => r.key), ['100-C1']);
   assert.equal(findProblemsetTable(doc,'/problemset/problem/100/C1'),null);
-  assert.equal(mountProblemsetHost(table,doc)?.parentElement?.id,'filter');
+  assert.equal(mountProblemsetHost(table,doc)?.parentElement?.id,'pageContent');
   assert.equal(mountProblemsetHost(table,doc),null);
   assert.ok(table.querySelector('a[href="/problemset/submit"]'));
   dom.window.close();
