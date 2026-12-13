@@ -508,8 +508,9 @@
 .cfpm-ps-chip { margin: 3px 3px 0 0; }
 /* Inline attempt counts use the existing Name cell; no extra table column. */
 .cfpm-ps-attempt-host { display: inline-block; vertical-align: baseline; margin-left: 6px; white-space: nowrap; }
-.cfpm-ps-attempts { display: inline-flex; align-items: baseline; gap: 3px; border: 0; background: transparent; padding: 0; font: inherit; font-size: 11px; cursor: pointer; white-space: nowrap; }
-.cfpm-ps-attempts:hover { text-decoration: underline; }
+.cfpm-ps-attempts { display: inline-flex; align-items: baseline; gap: 3px; border: 0; border-radius: 3px; background: rgba(128,128,128,.10); padding: 1px 4px; font: inherit; font-size: 12px; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; cursor: pointer; white-space: nowrap; }
+.cfpm-ps-attempts:hover { background: rgba(128,128,128,.18); text-decoration: underline; }
+.cfpm-ps-attempts:focus-visible { outline: 1px solid currentColor; outline-offset: 1px; }
 .cfpm-ps-hidden { display: none !important; }
 
 .cfpm-ps-pagination { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin: 8px 0; }
@@ -532,9 +533,9 @@
 .cfpm-ps-section { padding-top: 6px; border-top: 1px solid rgba(128,128,128,.25); }
 .cfpm-ps-section summary { font-weight: 600; cursor: pointer; }
 .cfpm-ps-section-content { display: grid; gap: 8px; padding-top: 8px; }
-.cfpm-ps-actions { display: flex; justify-content: flex-end; gap: 6px; }
-.cfpm-ps-actions button { padding: 4px 10px; }
-.cfpm-ps-apply { border: 1px solid; border-radius: 3px; }
+.cfpm-ps-actions { display: flex; justify-content: flex-end; align-items: center; gap: 6px; }
+.cfpm-ps-actions button { padding: 1px 10px; font-size: 13px; line-height: 15px; min-height: 19px; box-sizing: border-box; }
+.cfpm-ps-actions .cfpm-ps-apply { border: 1px solid; border-radius: 2px; min-width: 64px; }
 
 /* Match the Problems/Submit navigation row without adding vertical space. */
 .cfpm-ps-nav-anchor { position: relative; }

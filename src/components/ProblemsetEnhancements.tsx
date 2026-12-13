@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { createPortal } from 'react-dom';
 import { ALL_CF_TAGS } from '../domain/friction';
 import { buildPersonalProblems, chooseUnsolved, DEFAULT_ARCHIVE_FILTERS, filterArchive, personalStatus, problemKey, readNativeArchiveFilters, matchesAttemptScope, type AttemptSource, type ArchiveFilters, type ArchiveProblem, type PersonalFilterStatus, type StatusScope, normalizePersonalStatus, normalizePersonalFilterContext, invalidProblemPositions, problemPositionTokens, normalizePersonalSortOrders, type SortDirection, personalFilterConflicts, practiceProgress, type PersonalProblem } from '../domain/problemset';
-import { makeArchiveRow, nativeProblemRows, nativeProblemNameLink } from '../content/problemsetMount';
+import { makeArchiveRow, nativeProblemRows, nativeProblemNameLink, alignProblemsetHost, nativeApplyButtonStyle } from '../content/problemsetMount';
 import { fetchContests, fetchProblemArchive, fetchUserSubmissions, fetchUserRating, UserFacingError } from '../services/codeforcesApi';
 import { useTheme } from '../hooks/useTheme';
 import { loadProblemArchive } from '../services/problemArchiveCache';
@@ -99,12 +99,16 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
   }, [closePopup]);
 
   const [open, setOpen] = useState(false);
+  const applyButtonStyle = useMemo(() => nativeApplyButtonStyle(document), [open, theme.isDark]);
   const panelRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [panelPosition, setPanelPosition] = useState({ top: 0, right: 8, maxHeight: 560 });
   useLayoutEffect(() => {
-    if (!open) return;
+    const host = triggerRef.current?.closest<HTMLElement>('#cfpm-problemset');
+    const frame = table.closest('.datatable') ?? table;
     const reposition = () => {
+      if (host) alignProblemsetHost(table, host);
+      if (!open) return;
       const rect = triggerRef.current?.getBoundingClientRect();
       if (!rect) return;
       const width = Math.min(312, window.innerWidth - 16);
@@ -115,13 +119,19 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
       });
     };
     reposition();
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(reposition) : undefined;
+    if (observer) {
+      observer.observe(frame);
+      if (host?.parentElement) observer.observe(host.parentElement);
+    }
     window.addEventListener('resize', reposition);
-    document.addEventListener('scroll', reposition, true);
+    if (open) document.addEventListener('scroll', reposition, true);
     return () => {
+      observer?.disconnect();
       window.removeEventListener('resize', reposition);
       document.removeEventListener('scroll', reposition, true);
     };
-  }, [open]);
+  }, [open, table]);
 
   useEffect(() => {
     if (!open) return;
@@ -267,7 +277,7 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
     const explanation = `${entry.submissions.length} submissions · ${entry.errors} unsuccessful · ${STATUS_LABEL[status]}`;
     return <button type="button" className="cfpm-ps-attempts" title={explanation} aria-label={`View ${explanation}`}
       onClick={e => { e.stopPropagation(); setPopup({ anchor: e.currentTarget, submissions: entry.submissions }); }}>
-      <span style={{ color: status === 'upsolved' ? theme.accentBlue : theme.muted }}>{entry.submissions.length}</span>
+      <span style={{ color: status === 'upsolved' ? theme.accentBlue : theme.mutedStrong }}>{entry.submissions.length}</span>
       {entry.errors > 0 && <><span aria-hidden="true" style={{ color: theme.muted }}>·</span><span style={{ color: theme.waBadgeText }}>{entry.errors}</span></>}
     </button>;
   }
@@ -359,7 +369,7 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
             {!draftConflicts.length && preview.length === 0 && <small>No matching problems for the selected filters.</small>}
             <div className="cfpm-ps-actions">
               <button type="button" onClick={() => apply({ ...defaults, showSubmissions: draft.showSubmissions })}>Clear filters</button>
-              <button type="button" className="cfpm-ps-apply" disabled={draftConflicts.length > 0} style={{ background: theme.btnActiveBg, color: theme.btnActiveText, borderColor: theme.btnActiveBorder }}
+              <button type="button" className="cfpm-ps-apply" disabled={draftConflicts.length > 0} style={{ backgroundColor: theme.btnBg, color: theme.text, borderColor: theme.btnBorder, ...applyButtonStyle }}
                 onClick={() => { apply(draft); setOpen(false); triggerRef.current?.focus(); }}>Apply</button>
             </div>
             <details className="cfpm-ps-section"><summary>{showProgressBar ? 'Practice progress' : 'Matching problems'}</summary>

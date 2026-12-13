@@ -36,6 +36,40 @@ export function mountProblemsetHost(table: HTMLTableElement, doc = document): HT
   return host;
 }
 
+/* The native secondary menu can be a few pixels wider than the rounded
+ * problemset frame. Align to the actual frame, not that wider container. */
+export function alignProblemsetHost(table: HTMLTableElement, host: HTMLElement): void {
+  if (!host.classList.contains('cfpm-ps-menu-host')) return;
+  const frame = table.closest('.datatable') ?? table;
+  const target = frame.getBoundingClientRect();
+  const current = host.getBoundingClientRect();
+  if (target.width <= 0 || current.width <= 0) return;
+  const difference = current.right - target.right;
+  if (Math.abs(difference) < 0.5) return;
+  const previous = Number.parseFloat(host.style.right) || 0;
+  host.style.right = `${Math.round((previous + difference) * 100) / 100}px`;
+}
+
+/* Only the Apply action uses the native sidebar button's actual appearance.
+ * Other extension controls retain the previous CFPM design. */
+export function nativeApplyButtonStyle(doc: Document): import('react').CSSProperties {
+  const buttons = Array.from(doc.querySelectorAll<HTMLElement>('#sidebar input[type="submit"], #sidebar input[type="button"], #sidebar button'));
+  const apply = buttons.find(el => /^(apply|применить)$/i.test((el.getAttribute('value') || el.textContent || '').trim()));
+  if (!apply || !doc.defaultView) return {};
+  const style = doc.defaultView.getComputedStyle(apply);
+  const rect = apply.getBoundingClientRect();
+  return {
+    fontFamily: style.fontFamily || undefined, fontSize: style.fontSize || undefined,
+    fontWeight: style.fontWeight || undefined, lineHeight: style.lineHeight || undefined,
+    color: style.color || undefined, backgroundColor: style.backgroundColor || undefined,
+    borderWidth: style.borderWidth || undefined, borderStyle: style.borderStyle || undefined,
+    borderColor: style.borderColor || undefined, borderRadius: style.borderRadius || undefined,
+    padding: style.padding || undefined,
+    width: rect.width > 0 ? `${rect.width}px` : undefined,
+    height: rect.height > 0 ? `${rect.height}px` : undefined,
+  };
+}
+
 function makeLink(doc: Document, href: string, label: string): HTMLAnchorElement {
   const a = doc.createElement('a'); a.href = href; a.textContent = label; return a;
 }

@@ -34,12 +34,22 @@ test('native filter UI updates one existing table and restores original rows', a
   const nativeRow = w.document.getElementById('native-row');
   const favorite = w.document.getElementById('favorite');
   const host = mountProblemsetHost(table,w.document)!;
+  // Simulate the slightly wider secondary menu and the native Apply size.
+  let tableRight = 893;
+  table.getBoundingClientRect = () => new w.DOMRect(20, 50, tableRight - 20, 500);
+  host.getBoundingClientRect = () => new w.DOMRect(820 - (parseFloat(host.style.right) || 0), 20, 80, 26);
+  const nativeApply = w.document.querySelector<HTMLInputElement>('#sidebar input[value="Apply"]')!;
+  nativeApply.getBoundingClientRect = () => new w.DOMRect(950, 100, 64, 19);
   const root = createRoot(host);
   const button = (label: string) => Array.from(w.document.querySelectorAll('#cfpm-ps-filter-panel button')).find(b => b.textContent === label)!;
   try {
     await act(async () => {root.render(createElement(ProblemsetEnhancements,{table,handle:'Example'}));});
     assert.ok(host.parentElement?.classList.contains('second-level-menu'));
     assert.ok(host.classList.contains('cfpm-ps-menu-host'));
+    assert.equal(host.style.right,'7px');
+    tableRight = 887;
+    await act(async () => w.dispatchEvent(new w.Event('resize')));
+    assert.equal(host.style.right,'13px');
     assert.equal(host.parentElement?.nextElementSibling,table);
     assert.equal(host.parentElement?.querySelectorAll('ul li a').length,2);
     const sidebar = w.document.getElementById('sidebar')!;
@@ -66,10 +76,13 @@ test('native filter UI updates one existing table and restores original rows', a
 
     const status = w.document.querySelector<HTMLSelectElement>('#cfpm-ps-filter-panel select')!;
     assert.deepEqual(Array.from(status.options).map(o=>o.textContent),['All','Untouched','Touched','Unsolved','Solved']);
-    // Previous CFPM styling, not the native form's computed inline styles.
-    assert.equal(button('Apply').style.fontFamily,'');
+    // Only Apply matches the native sidebar button; the rest of the panel
+    // retains its own styling.
+    assert.equal(button('Apply').style.fontFamily,'Arial');
+    assert.equal(button('Apply').style.backgroundColor,'rgb(239, 239, 239)');
+    assert.equal(button('Apply').style.width,'64px');
+    assert.equal(button('Apply').style.height,'19px');
     assert.equal(button('Clear filters').style.color,'');
-    assert.ok(button('Apply').style.background);
     assert.equal(w.document.querySelector<HTMLElement>('#cfpm-ps-filter-panel')!.style.fontSize,'');
     const scopeSelect = () => Array.from(w.document.querySelectorAll<HTMLLabelElement>('#cfpm-ps-filter-panel label')).find(l=>l.textContent?.startsWith('When'))?.querySelector('select');
     assert.equal(scopeSelect(),undefined);
@@ -208,6 +221,7 @@ test('native filter UI updates one existing table and restores original rows', a
     const attempts = titleCell.querySelector<HTMLButtonElement>('.cfpm-ps-attempts')!;
     assert.ok(attempts);
     assert.equal(attempts.textContent,'1·1');
+    assert.equal(attempts.querySelector('span')?.style.color,'rgb(85, 85, 85)');
     assert.match(attempts.title,/Attempted/);
     assert.equal(titleCell.querySelector('a[href*="/problemset/problem/"]')?.nextElementSibling?.className,'cfpm-ps-attempt-host');
     assert.equal(table.rows[1].cells[3].textContent,'1600');
