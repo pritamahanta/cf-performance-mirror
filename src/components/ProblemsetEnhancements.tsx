@@ -329,11 +329,22 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
                 </>}
                 <label>Include topics<select value="" title="Matches all selected topics" onChange={e => { if (e.target.value && !draft.include.includes(e.target.value)) change('include', [...draft.include, e.target.value]); }}><option value="">Add topic…</option>{ALL_CF_TAGS.filter(t => !draft.include.includes(t)).map(t => <option key={t}>{t}</option>)}</select></label>
                 {draft.include.length > 0 && <div>{draft.include.map(t => <button key={t} type="button" className="cfpm-ps-chip" onClick={() => change('include', draft.include.filter(x => x !== t))}>{t} ×</button>)}</div>}
-                <label>Sort by<select value={draft.sort} onChange={e => change('sort', e.target.value as PersonalSort)}>
-                  <option value="default">Default</option>
-                  <option value="rating-asc">Rating: low to high</option><option value="rating-desc">Rating: high to low</option>
-                  {!untouched && <><option value="errors-asc">Wrong attempts: low to high</option><option value="errors-desc">Wrong attempts: high to low</option></>}
-                </select></label>
+                {([
+                  { label: 'Sort by ratings', asc: 'rating-asc', desc: 'rating-desc', initial: 'rating-asc' },
+                  { label: 'Sort by wrong attempts', asc: 'errors-asc', desc: 'errors-desc', initial: 'errors-desc' },
+                ] as const).filter(option => !untouched || option.asc === 'rating-asc').map(option => {
+                  const checked = draft.sort === option.asc || draft.sort === option.desc;
+                  const ascending = draft.sort === option.asc;
+                  const direction = ascending ? 'low to high' : 'high to low';
+                  return <div key={option.asc} className="cfpm-ps-sort-row">
+                    <label className="cfpm-ps-check"><input type="checkbox" checked={checked}
+                      onChange={e => change('sort', e.target.checked ? option.initial : 'default')} /> {option.label}</label>
+                    {checked && <button type="button" className="cfpm-ps-sort-direction"
+                      title={`${direction} — click to reverse`} aria-label={`${option.label}: ${direction}. Reverse order`}
+                      style={{ background: theme.btnBg, color: theme.text, borderColor: theme.btnBorder }}
+                      onClick={() => change('sort', ascending ? option.desc : option.asc)}>{ascending ? '↑' : '↓'}</button>}
+                  </div>;
+                })}
                 <label className="cfpm-ps-check"><input type="checkbox" checked={draft.hideRating} onChange={e => change('hideRating', e.target.checked)} /> Hide ratings</label>
                 <label className="cfpm-ps-check" title="Hide the number of users who solved each problem"><input type="checkbox" checked={draft.hideSolvedCount} onChange={e => change('hideSolvedCount', e.target.checked)} /> Hide solved count</label>
               </div>

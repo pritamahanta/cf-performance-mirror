@@ -501,6 +501,9 @@
 .cfpm-ps-controls button, .cfpm-ps-pagination button { font: inherit; cursor: pointer; }
 .cfpm-ps-controls button:disabled, .cfpm-ps-pagination button:disabled { cursor: default; }
 .cfpm-ps-controls .cfpm-ps-check { display: flex; align-items: center; gap: 6px; }
+/* Keep sorting consistent with the neighbouring checkbox options. */
+.cfpm-ps-sort-row { display: flex; align-items: center; gap: 6px; }
+.cfpm-ps-sort-direction { border: 1px solid; border-radius: 3px; min-width: 20px; height: 20px; padding: 0 4px; line-height: 1; }
 .cfpm-ps-rating-range { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .cfpm-ps-chip { margin: 3px 3px 0 0; }
 /* Inline attempt counts use the existing Name cell; no extra table column. */
