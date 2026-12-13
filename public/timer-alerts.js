@@ -3,6 +3,7 @@
   const codeforcesOrigin = 'https://codeforces.com';
   const alarmPrefix = 'cfpm:timer-alert:';
   const notificationPrefix = 'cfpm:timer-done:';
+  const desktopAlertsKey = 'cfpm:timer:desktopAlerts';
   const maxDurationMs = (99 * 60 + 59) * 60_000;
   const offscreenPage = 'timer-alert-audio.html';
   const shortTimers = new Map();
@@ -79,13 +80,17 @@
     const pageNotificationId = notificationPrefix + saved.url;
     const notificationId = saved.url && pageNotificationId.length <= 500 ? pageNotificationId : name;
     await Promise.allSettled([
-      Promise.resolve().then(() => api.notifications?.create(notificationId, {
-        type: 'basic',
-        iconUrl: api.runtime.getURL('icons/icon128.png'),
-        title: 'CFPM · Time’s up',
-        message: 'Your Codeforces timer has finished. Click to open the problem.',
-        priority: 1,
-      })),
+      Promise.resolve().then(async () => {
+        const preferences = await api.storage.local.get(desktopAlertsKey);
+        if (preferences[desktopAlertsKey] === false) return;
+        return api.notifications?.create(notificationId, {
+          type: 'basic',
+          iconUrl: api.runtime.getURL('icons/icon128.png'),
+          title: 'CFPM · Time’s up',
+          message: 'Your Codeforces timer has finished. Click to open the problem.',
+          priority: 1,
+        });
+      }),
       playChime(),
     ]);
   }

@@ -8,6 +8,8 @@ export function readLegacyWidgetVisibility(): WidgetVisibility {
   const saved = loadSettings() ?? {};
   return {
     problemClock: loadProblemClockVisibility(),
+    problemsetFilters: true,
+    timings: true,
     onlineFriends: saved.friendsVisible !== false,
     friendSubmissions: saved.friendSubmissionsVisible !== false,
   };

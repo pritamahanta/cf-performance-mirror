@@ -10,7 +10,8 @@ import { OnlineFriendsPanel } from '../components/friends/OnlineFriendsPanel';
 import { parseProblemPage } from '../domain/friendSubmissions';
 import { readLegacyWidgetVisibility } from '../hooks/useWidgetVisibility';
 import { problemClockKey } from '../domain/problemClock';
-import { migrateWidgetVisibility } from '../services/widgetVisibility';
+import { migrateWidgetVisibility, watchWidgetVisibility } from '../services/widgetVisibility';
+import { createToggleableMount } from './toggleableMount';
 
 import {
   mountFriendSubmissionsHost,
@@ -171,16 +172,40 @@ function installApp(): void {
   mountFriendSubmissionsWidget();
 
   const problemset = findProblemsetTable(document, window.location.pathname);
-  if (problemset) {
-    const host = mountProblemsetHost(problemset);
-    if (host) createRoot(host).render(<ProblemsetEnhancements table={problemset} handle={getLoggedInHandle()} />);
-  }
-
   const handle = getProfileHandle();
-  if (!handle) return;
 
-  const item = mountPerformanceMenuItem(handle);
-  if (item) createRoot(item).render(<ProfilePerformance handle={handle} />);
+  // Only instantiate these features when enabled. Unmounting restores the
+  // native problemset rows/pagination and closes any open Timings dialog.
+  const filters = createToggleableMount(() => {
+    if (!problemset) return;
+    const host = mountProblemsetHost(problemset);
+    if (!host) return;
+    const anchor = host.classList.contains('cfpm-ps-menu-host') ? host.parentElement : null;
+    const root = createRoot(host);
+    root.render(<ProblemsetEnhancements table={problemset} handle={getLoggedInHandle()} />);
+    return () => {
+      root.unmount();
+      host.remove();
+      anchor?.classList.remove('cfpm-ps-nav-anchor');
+    };
+  });
+  const timings = createToggleableMount(() => {
+    if (!handle) return;
+    const item = mountPerformanceMenuItem(handle);
+    if (!item) return;
+    const root = createRoot(item);
+    root.render(<ProfilePerformance handle={handle} />);
+    return () => {
+      root.unmount();
+      item.remove();
+    };
+  });
+  if (problemset || handle) {
+    watchWidgetVisibility(visibility => {
+      filters(visibility.problemsetFilters);
+      timings(visibility.timings);
+    }, () => {}, readLegacyWidgetVisibility());
+  }
 }
 
 installApp();

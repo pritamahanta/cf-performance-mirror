@@ -253,6 +253,27 @@ test('native filter UI updates one existing table and restores original rows', a
     await act(async () => {profileRoot.render(createElement(ProfilePerformance,{handle:'Example'}));});
     assert.equal(profile.textContent,'Timings');
     await act(async () => profileRoot.unmount());
+
+    // Toolbar disabling unmounts while custom rows, hidden columns and the
+    // overlay are present. Native DOM identity and settings must survive.
+    await act(async () => trigger.click());
+    await selectValue('Status','attempted');
+    const hideRating = control('Hide ratings') as HTMLInputElement;
+    if (!hideRating.checked) await act(async () => hideRating.click());
+    await act(async () => button('Apply').click());
+    assert.match(table.rows[1].textContent ?? '', /Archive B/);
+    assert.equal(table.classList.contains('cfpm-ps-hide-rating'), true);
+    assert.equal(w.document.getElementById('native-next')?.hidden, true);
+    await act(async () => trigger.click());
+    const savedBeforeDisable = w.sessionStorage.getItem('cfpm:problemset:filters:example');
+    await act(async () => root.unmount());
+    assert.equal(table.rows[1], nativeRow);
+    assert.equal(w.document.getElementById('favorite'), favorite);
+    assert.equal(w.document.getElementById('native-next')?.hidden, false);
+    assert.equal(table.classList.contains('cfpm-ps-hide-rating'), false);
+    assert.equal(w.document.getElementById('cfpm-ps-filter-panel'), null);
+    assert.equal(w.document.querySelector('.cfpm-ps-attempt-host'), null);
+    assert.equal(w.sessionStorage.getItem('cfpm:problemset:filters:example'), savedBeforeDisable);
   } finally {
     await act(async () => root.unmount());
     w.close();

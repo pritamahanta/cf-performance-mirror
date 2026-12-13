@@ -1,5 +1,7 @@
 const WIDGET_KEYS = {
   problemClock: 'cfpm:widget:problemClock',
+  problemsetFilters: 'cfpm:widget:problemsetFilters',
+  timings: 'cfpm:widget:timings',
   onlineFriends: 'cfpm:widget:onlineFriends',
   friendSubmissions: 'cfpm:widget:friendSubmissions',
 } as const;
@@ -11,6 +13,8 @@ const LEGACY_KEY = 'cfpm:widgets:legacy';
 const STORAGE_KEYS = [LEGACY_KEY, ...Object.values(WIDGET_KEYS)];
 const DEFAULT_VISIBILITY: WidgetVisibility = {
   problemClock: true,
+  problemsetFilters: true,
+  timings: true,
   onlineFriends: true,
   friendSubmissions: true,
 };
@@ -38,7 +42,7 @@ function widgetStorage(): WidgetStorage {
   return storage;
 }
 
-export async function migrateWidgetVisibility(legacy: WidgetVisibility): Promise<void> {
+export async function migrateWidgetVisibility(legacy: Partial<WidgetVisibility>): Promise<void> {
   const { local } = widgetStorage();
   const saved = await local.get(LEGACY_KEY);
   // Keep the import separate so it cannot overwrite a switch used before migration finishes.
@@ -75,6 +79,8 @@ export function watchWidgetVisibility(
       };
       onVisibility({
         problemClock: read('problemClock'),
+        problemsetFilters: read('problemsetFilters'),
+        timings: read('timings'),
         onlineFriends: read('onlineFriends'),
         friendSubmissions: read('friendSubmissions'),
       });

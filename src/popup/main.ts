@@ -26,6 +26,7 @@ for (const input of switches) {
       showStatus('Could not save the setting. Try again.');
     } finally {
       input.disabled = !saved;
+      updateNotificationSwitch();
     }
   });
 }
@@ -36,48 +37,82 @@ const stopWatching = watchWidgetVisibility(visibility => {
     input.checked = visibility[input.name as Widget];
     input.disabled = false;
   }
+  updateNotificationSwitch();
 }, () => showStatus('Could not load widget settings.'));
 
 window.addEventListener('pagehide', stopWatching, { once: true });
 
 type PermissionRequest = { permissions: string[] };
-const extension = globalThis as typeof globalThis & {
-  chrome?: {
-    runtime?: { getManifest: () => { optional_permissions?: string[] } };
-    permissions?: {
-      contains: (request: PermissionRequest) => Promise<boolean>;
-      request: (request: PermissionRequest) => Promise<boolean>;
-      remove: (request: PermissionRequest) => Promise<boolean>;
-    };
+type ExtensionApi = {
+  runtime?: { getManifest: () => { optional_permissions?: string[]; permissions?: string[] } };
+  permissions?: {
+    contains: (request: PermissionRequest) => Promise<boolean>;
+    request: (request: PermissionRequest) => Promise<boolean>;
+    remove: (request: PermissionRequest) => Promise<boolean>;
   };
+  storage?: { local: {
+    get: (key: string) => Promise<Record<string, unknown>>;
+    set: (values: Record<string, unknown>) => Promise<void>;
+  } };
 };
+const extension = globalThis as typeof globalThis & { browser?: ExtensionApi; chrome?: ExtensionApi };
+const api = extension.browser ?? extension.chrome;
 const notificationSetting = document.querySelector<HTMLElement>('#timer-notifications');
 const notificationSwitch = notificationSetting?.querySelector<HTMLInputElement>('input');
-const permissions = extension.chrome?.permissions;
+const manifest = api?.runtime?.getManifest();
+const optional = manifest?.optional_permissions?.includes('notifications') && !!api?.permissions;
+const required = manifest?.permissions?.includes('notifications') && !!api?.storage;
+const notificationKey = 'cfpm:timer:desktopAlerts';
+let notificationReady = false;
+let notificationBusy = false;
 
-if (notificationSetting && notificationSwitch && permissions &&
-    extension.chrome?.runtime?.getManifest().optional_permissions?.includes('notifications')) {
+function updateNotificationSwitch() {
+  if (!notificationSetting || !notificationSwitch) return;
+  const clockOff = saved?.problemClock === false;
+  notificationSetting.dataset.clockOff = String(clockOff);
+  notificationSetting.title = clockOff ? 'Enable Problem Clock to change desktop timer alerts. Existing countdowns can still finish.' : '';
+  notificationSwitch.disabled = !notificationReady || notificationBusy || !saved?.problemClock;
+}
+
+if (notificationSetting && notificationSwitch && api && (optional || required)) {
   const request = { permissions: ['notifications'] };
+  // Chrome keeps its existing optional-permission behavior. Firefox already
+  // has the permission, so store a preference instead of removing it.
+  const readNotification = async () => optional
+    ? await api.permissions!.contains(request)
+    : (await api.storage!.local.get(notificationKey))[notificationKey] !== false;
 
-  void permissions.contains(request).then(granted => {
-    notificationSwitch.checked = granted;
-    notificationSwitch.disabled = false;
-    notificationSetting.hidden = false;
+  notificationSetting.hidden = false;
+  void readNotification().then(enabled => {
+    notificationSwitch.checked = enabled;
+    notificationReady = true;
+    updateNotificationSwitch();
   }).catch(() => showStatus('Could not load desktop timer alerts.'));
 
   notificationSwitch.addEventListener('change', async () => {
     const enable = notificationSwitch.checked;
-    notificationSwitch.disabled = true;
+    if (!saved?.problemClock || notificationBusy || !notificationReady) {
+      notificationSwitch.checked = !enable;
+      return;
+    }
+    notificationBusy = true;
+    updateNotificationSwitch();
     showStatus('');
     try {
-      notificationSwitch.checked = enable
-        ? await permissions.request(request)
-        : !await permissions.remove(request);
+      if (optional) {
+        notificationSwitch.checked = enable
+          ? await api.permissions!.request(request)
+          : !await api.permissions!.remove(request);
+      } else {
+        await api.storage!.local.set({ [notificationKey]: enable });
+        notificationSwitch.checked = enable;
+      }
     } catch {
       notificationSwitch.checked = !enable;
       showStatus('Could not change desktop timer alerts. Try again.');
     } finally {
-      notificationSwitch.disabled = false;
+      notificationBusy = false;
+      updateNotificationSwitch();
     }
   });
 }

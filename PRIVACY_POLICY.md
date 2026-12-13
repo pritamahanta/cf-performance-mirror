@@ -7,13 +7,13 @@ third-party server. Its only network requests go to codeforces.com, the site
 you are already using. Everything below happens directly between your browser
 and codeforces.com.
 
-## Timings panel (always on, no login required)
+## Timings panel (on by default, no login required)
 
 When you open Timings on a Codeforces profile, the extension reads publicly
 available data — the Codeforces public API (`user.status`, `user.rating`,
 `contest.list`) — to compute contest performance statistics.
 Profile filters and sidebar boxes' open state are saved in `localStorage`.
-The toolbar's visibility switches for Problem Clock, Online Friends, and Friends
+The toolbar's visibility switches for Problemset Filters, Timings, Problem Clock, Online Friends, and Friends
 submissions are saved locally in the extension's browser storage.
 The extension also caches the public contest list in `localStorage` for 15
 minutes and stores a timestamp there to coordinate API requests across tabs.
@@ -21,7 +21,7 @@ The problem clock saves the selected mode, duration, and progress for each
 problem in the browser's `localStorage`.
 Countdown alerts save the problem key, page URL, and deadline in the extension's
 browser storage. The notification and chime run locally. Chrome asks for permission
-when you enable desktop timer alerts in the toolbar popup.
+when you enable desktop timer alerts in the toolbar popup. Firefox stores the desktop alert preference locally.
 
 ## Problemset enhancements (on demand)
 

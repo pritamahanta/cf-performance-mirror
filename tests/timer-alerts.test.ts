@@ -25,7 +25,7 @@ function setup({ firefox = false, failNotification = false, alarmFloor = 0, open
   let startup: (() => void) | undefined;
   let nextTimeout = 0;
   const scheduled = new Map<string, number>();
-  type SavedAlarm = number | { deadline: number; url: string };
+  type SavedAlarm = number | boolean | { deadline: number; url: string };
   const storage = new Map<string, SavedAlarm>();
   const timeouts = new Map<number, { callback: () => void; at: number }>();
   const notifications: Array<{ name: string; title: string }> = [];
@@ -262,4 +262,22 @@ test('startup restores absent browser alarms and foreign pages cannot schedule o
   assert.equal(browser.notifications[0].name, alarmName);
   await browser.click(browser.notifications[0].name);
   assert.deepEqual(browser.openedURLs, [codeforcesURL]);
+});
+
+test('Firefox desktop-alert preference can be turned off while preserving the timer chime', async () => {
+  const browser = setup({ firefox: true });
+  browser.storage.set('cfpm:timer:desktopAlerts', false);
+  const deadline = initialTime + 60000;
+  assert.equal(await browser.sync(deadline), true);
+  await browser.advance(deadline);
+  await browser.alarm();
+  assert.equal(browser.notifications.length, 0);
+  assert.equal(browser.chimes.length, 1);
+
+  browser.storage.set('cfpm:timer:desktopAlerts', true);
+  assert.equal(await browser.sync(deadline + 60000), true);
+  await browser.advance(deadline + 60000);
+  await browser.alarm();
+  assert.equal(browser.notifications.length, 1);
+  assert.equal(browser.chimes.length, 2);
 });

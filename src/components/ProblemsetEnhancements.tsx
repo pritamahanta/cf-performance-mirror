@@ -62,6 +62,8 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
   const [saved] = useState(() => readSaved(handle));
   const [data, setData] = useState<Dataset | null>(null);
   const [loading, setLoading] = useState(false);
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const [error, setError] = useState('');
   const [draft, setDraft] = useState<PersonalFilters>(saved.filters);
   const [filters, setFilters] = useState<PersonalFilters>(saved.filters);
@@ -78,12 +80,13 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
     setLoading(true); setError(''); closePopup();
     try {
       const [submissions, contestList, archive, ratingHistory] = await Promise.all([fetchUserSubmissions(handle), fetchContests(), loadProblemArchive(fetchProblemArchive, (() => { try { return sessionStorage; } catch { return undefined; } })()), fetchUserRating(handle)]);
+      if (!mounted.current) return;
       const contests = new Map(contestList.map(c => [c.id, c]));
       setData({ personal: buildPersonalProblems(submissions, contests), contests, archive, rated: new Set(ratingHistory.map(r => r.contestId)) });
       save(handle, true, filters);
     } catch (e) {
-      setError(e instanceof UserFacingError ? e.message : 'Could not load problemset data. Please retry.');
-    } finally { setLoading(false); }
+      if (mounted.current) setError(e instanceof UserFacingError ? e.message : 'Could not load problemset data. Please retry.');
+    } finally { if (mounted.current) setLoading(false); }
   }
   useEffect(() => { if (saved.enabled && handle && (needsArchiveFilters(saved.filters) || saved.filters.showSubmissions || saved.filters.hideRating || saved.filters.hideSolvedCount)) void loadPersonal(); }, []);
   useEffect(() => {

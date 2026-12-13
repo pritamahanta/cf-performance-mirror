@@ -22,9 +22,14 @@ label {
   cursor: pointer;
 }
 
-label + label { border-top: 1px solid color-mix(in srgb, CanvasText 12%, Canvas); }
+[aria-label="Widget visibility"] > * + * { border-top: 1px solid color-mix(in srgb, CanvasText 12%, Canvas); }
+
+#timer-notifications { padding-left: 12px; margin-bottom: 5px; }
+#timer-notifications label { min-height: 30px; font-size: 12px; color: color-mix(in srgb, CanvasText 78%, Canvas); }
+#timer-notifications[data-clock-off="true"] label { opacity: 0.65; cursor: default; }
 
 input[role="switch"] {
+  flex-shrink: 0;
   appearance: none;
   box-sizing: border-box;
   width: 32px;

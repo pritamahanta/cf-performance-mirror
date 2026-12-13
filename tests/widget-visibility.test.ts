@@ -7,6 +7,7 @@ import {
   watchWidgetVisibility,
 } from '../src/services/widgetVisibility.ts';
 import type { WidgetVisibility } from '../src/services/widgetVisibility.ts';
+import { createToggleableMount } from '../src/content/toggleableMount.ts';
 
 test('toolbar saves individual switches and observers import existing Codeforces choices once', async () => {
   type Listener = (changes: Record<string, unknown>, area: string) => void;
@@ -42,23 +43,31 @@ test('toolbar saves individual switches and observers import existing Codeforces
   const stopPage = watchWidgetVisibility(value => page.push(value), onError);
   try {
     await setImmediate();
-    assert.deepEqual(toolbar.at(-1), { problemClock: true, onlineFriends: true, friendSubmissions: true });
+    assert.deepEqual(toolbar.at(-1), { problemClock: true, onlineFriends: true, friendSubmissions: true, problemsetFilters: true, timings: true });
+    await saveWidgetVisibility('problemsetFilters', false);
     await saveWidgetVisibility('problemClock', false);
 
     const legacy = { problemClock: true, onlineFriends: false, friendSubmissions: true };
     await migrateWidgetVisibility(legacy);
     await migrateWidgetVisibility({ problemClock: true, onlineFriends: true, friendSubmissions: false });
     await setImmediate();
-    assert.deepEqual(page.at(-1), { problemClock: false, onlineFriends: false, friendSubmissions: true });
+    assert.deepEqual(page.at(-1), { problemClock: false, onlineFriends: false, friendSubmissions: true, problemsetFilters: false, timings: true });
     assert.deepEqual(toolbar.at(-1), page.at(-1));
 
     await Promise.all([
       saveWidgetVisibility('problemClock', true),
       saveWidgetVisibility('friendSubmissions', false),
+      saveWidgetVisibility('timings', false),
     ]);
     await setImmediate();
-    assert.deepEqual(page.at(-1), { problemClock: true, onlineFriends: false, friendSubmissions: false });
+    assert.deepEqual(page.at(-1), { problemClock: true, onlineFriends: false, friendSubmissions: false, problemsetFilters: false, timings: false });
     assert.deepEqual(toolbar.at(-1), page.at(-1));
+    await saveWidgetVisibility('problemsetFilters', true);
+    await saveWidgetVisibility('timings', true);
+    await setImmediate();
+    assert.equal(page.at(-1)?.problemsetFilters, true);
+    assert.equal(page.at(-1)?.timings, true);
+    assert.equal(page.at(-1)?.friendSubmissions, false);
   } finally {
     stopToolbar();
     stopPage();
@@ -66,4 +75,20 @@ test('toolbar saves individual switches and observers import existing Codeforces
     else Reflect.deleteProperty(globalThis, 'chrome');
   }
   assert.equal(listeners.size, 0);
+});
+
+test('a toggleable feature mounts once, disposes completely and can be remounted', () => {
+  const calls: string[] = [];
+  const toggle = createToggleableMount(() => {
+    calls.push('mount');
+    return () => calls.push('dispose');
+  });
+  toggle(false);
+  toggle(true);
+  toggle(true);
+  toggle(false);
+  toggle(false);
+  toggle(true);
+  toggle(false);
+  assert.deepEqual(calls, ['mount', 'dispose', 'mount', 'dispose']);
 });

@@ -37,7 +37,7 @@ The Friends submissions box is **on by default** and shows which of your Codefor
 
 ## Widget settings
 
-Click **CF Performance Mirror** in the browser toolbar or Extensions menu to turn **Problem Clock**, **Online Friends**, and **Friends’ Submissions** on or off. Changes take effect in open Codeforces tabs. Existing visibility choices are imported when Codeforces first loads after the update.
+Click **CF Performance Mirror** in the browser toolbar or Extensions menu to turn **Problemset Filters**, **Timings**, **Problem Clock**, **Online Friends**, and **Friends’ Submissions** on or off. Desktop timer alerts are nested under Problem Clock; switching them off does not silence the timer chime. Disabling Problemset Filters restores the native list while retaining saved filter settings. Changes take effect in open Codeforces tabs. Existing visibility choices are imported when Codeforces first loads after the update.
 
 ## Where it appears
 - The **Timings** menu item appears on Codeforces profile pages (URLs matching `https://codeforces.com/profile/*`).
