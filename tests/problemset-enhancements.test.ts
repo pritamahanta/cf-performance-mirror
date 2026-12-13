@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
-import { buildPersonalProblems, chooseUnsolved, DEFAULT_ARCHIVE_FILTERS, filterArchive, parseArchive, personalStatus, readNativeArchiveFilters, type ArchiveProblem } from '../src/domain/problemset.ts';
+import { buildPersonalProblems, chooseUnsolved, DEFAULT_ARCHIVE_FILTERS, filterArchive, parseArchive, personalStatus, readNativeArchiveFilters, normalizePersonalStatus, type ArchiveProblem } from '../src/domain/problemset.ts';
 import { findProblemsetTable, mountProblemsetHost, nativeProblemRows, makeArchiveRow } from '../src/content/problemsetMount.ts';
 import type { CodeforcesSubmission, CodeforcesContest } from '../src/types/codeforces.ts';
 
@@ -38,6 +38,33 @@ test('personal status, deduplicated attempts, pending verdicts and upsolves', ()
   assert.deepEqual(select({status:'upsolved'}), ['C1']);
   assert.deepEqual(select({status:'unsolved'}), ['E','F','D']);
 });
+test('simplified statuses and contest scopes distinguish touched, solved and genuinely unsolved', () => {
+  assert.deepEqual(select({status:'untouched'}), ['F']);
+  assert.deepEqual(select({status:'attempted'}), ['E','A','C1','D']);
+  assert.deepEqual(select({status:'attempted-unsolved',statusScope:'all'}), ['E','D']);
+  assert.deepEqual(select({status:'attempted-unsolved',statusScope:'contest'}), ['D']);
+  assert.deepEqual(select({status:'attempted-unsolved',statusScope:'practice'}), ['E']);
+  assert.deepEqual(select({status:'solved',statusScope:'all'}), ['A','C1']);
+  assert.deepEqual(select({status:'solved',statusScope:'contest'}), ['A']);
+  assert.deepEqual(select({status:'solved',statusScope:'practice'}), ['C1']);
+  assert.deepEqual(select({status:'unsolved'}), ['E','F','D']); // native hide-solved is broader
+  const combined = buildPersonalProblems([...submissions, sub(8,archive[2],'WRONG_ANSWER',5000,'PRACTICE'), sub(9,archive[0],'OK',5000,'PRACTICE')],contests);
+  const scoped = (status: 'solved' | 'attempted-unsolved', statusScope: 'contest' | 'practice') =>
+    filterArchive(archive,combined,contests,{...DEFAULT_ARCHIVE_FILTERS,status,statusScope}).map(p=>p.index);
+  assert.deepEqual(scoped('attempted-unsolved','contest'), ['D']);
+  assert.deepEqual(scoped('attempted-unsolved','practice'), ['E','D']);
+  assert.deepEqual(scoped('solved','contest'), ['A']);
+  assert.deepEqual(scoped('solved','practice'), ['C1']); // later re-AC does not move an original contest solve
+});
+
+test('legacy status selections migrate to valid new options without hidden scope', () => {
+  assert.deepEqual(normalizePersonalStatus('pending',undefined),{status:'attempted-unsolved',statusScope:'contest'});
+  assert.deepEqual(normalizePersonalStatus('upsolved',undefined),{status:'solved',statusScope:'practice'});
+  assert.deepEqual(normalizePersonalStatus('attempted','contest'),{status:'attempted',statusScope:'all'});
+  assert.deepEqual(normalizePersonalStatus('solved','practice'),{status:'solved',statusScope:'practice'});
+  assert.deepEqual(normalizePersonalStatus('unknown','contest'),{status:'all',statusScope:'all'});
+});
+
 test('filters and sorting span the archive, including split problem positions', () => {
   assert.deepEqual(select({division:'Div2',positions:'C,D',minErrors:1}), ['C1','D']);
   assert.deepEqual(select({include:['dp','graphs'],match:'all'}), ['E']);

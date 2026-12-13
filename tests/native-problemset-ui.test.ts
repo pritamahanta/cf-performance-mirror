@@ -8,7 +8,7 @@ import { ProfilePerformance } from '../src/components/ProfilePerformance.tsx';
 import { mountProblemsetHost } from '../src/content/problemsetMount.ts';
 
 test('native filter UI updates one existing table and restores original rows', async () => {
-  const dom = new JSDOM(`<div id="sidebar"><div class="roundbox" id="native-filter"><div class="caption">→ Filter Problems</div><form><input name="tags"></form></div></div><div id="pageContent"><div class="second-level-menu"><ul class="second-level-menu-list"><li><a href="/problemset">Problems</a></li><li><a href="/problemset/submit">Submit</a></li></ul></div><table class="problems"><tr><th>ID</th><th>Name</th><th>Actions</th><th>Rating</th><th>Solved</th></tr><tr id="native-row"><td class="id"><a href="/problemset/problem/100/A">100A</a></td><td><a href="/problemset/problem/100/A">Native A</a></td><td><button id="favorite">Star</button></td><td><span class="ProblemRating">1500</span></td><td><a href="/problemset/status/100/problem/A">1</a></td></tr></table><div class="pagination"><a id="native-next">Next</a></div></div>`, {url:'https://codeforces.com/problemset?tags=dp', pretendToBeVisual:true});
+  const dom = new JSDOM(`<div id="sidebar"><div class="roundbox" id="native-filter"><div class="caption">→ Filter Problems</div><form style="font-family:Arial;font-size:13px"><input name="tags"><input type="submit" value="Apply" style="font-family:Arial;font-size:13px;background-color:rgb(239,239,239);color:rgb(20,20,20);border:1px solid rgb(118,118,118);padding:1px 6px;border-radius:2px"></form></div></div><div id="pageContent"><div class="second-level-menu"><ul class="second-level-menu-list"><li><a href="/problemset">Problems</a></li><li><a href="/problemset/submit">Submit</a></li></ul></div><table class="problems"><tr><th>ID</th><th>Name</th><th>Actions</th><th>Rating</th><th>Solved</th></tr><tr id="native-row"><td class="id"><a href="/problemset/problem/100/A">100A</a></td><td><a href="/problemset/problem/100/A">Native A</a></td><td><button id="favorite">Star</button></td><td><span class="ProblemRating">1500</span></td><td><a href="/problemset/status/100/problem/A">1</a></td></tr></table><div class="pagination"><a id="native-next">Next</a></div></div>`, {url:'https://codeforces.com/problemset?tags=dp', pretendToBeVisual:true});
   const w = dom.window;
   const previous = new Map<string, PropertyDescriptor | undefined>();
   function setGlobal(name: string, value: unknown) {
@@ -54,7 +54,21 @@ test('native filter UI updates one existing table and restores original rows', a
     assert.equal(sidebar.innerHTML,sidebarMarkup);
     assert.equal(w.document.querySelectorAll('#cfpm-ps-filter-panel details[open]').length,0);
     const status = w.document.querySelector<HTMLSelectElement>('#cfpm-ps-filter-panel select')!;
-    await act(async () => {status.value='pending';status.dispatchEvent(new w.Event('change',{bubbles:true}));});
+    assert.deepEqual(Array.from(status.options).map(o=>o.textContent),['All','Untouched','Touched','Unsolved','Solved']);
+    assert.equal(button('Apply').style.backgroundColor,'rgb(239, 239, 239)');
+    assert.equal(button('Apply').style.fontFamily,'Arial');
+    assert.equal(button('Clear filters').style.color,'rgb(20, 20, 20)');
+    assert.equal(w.document.querySelector<HTMLElement>('#cfpm-ps-filter-panel')!.style.fontSize,'13px');
+    const scopeSelect = () => Array.from(w.document.querySelectorAll<HTMLLabelElement>('#cfpm-ps-filter-panel label')).find(l=>l.textContent?.startsWith('When'))?.querySelector('select');
+    assert.equal(scopeSelect(),undefined);
+    await act(async () => {status.value='solved';status.dispatchEvent(new w.Event('change',{bubbles:true}));});
+    assert.deepEqual(Array.from(scopeSelect()!.options).map(o=>o.textContent),['All','In contest','Out of contest']);
+    await act(async () => {scopeSelect()!.value='practice';scopeSelect()!.dispatchEvent(new w.Event('change',{bubbles:true}));});
+    await act(async () => {status.value='attempted';status.dispatchEvent(new w.Event('change',{bubbles:true}));});
+    assert.equal(scopeSelect(),undefined);
+    await act(async () => {status.value='attempted-unsolved';status.dispatchEvent(new w.Event('change',{bubbles:true}));});
+    assert.equal(scopeSelect()!.value,'all');
+    await act(async () => {scopeSelect()!.value='contest';scopeSelect()!.dispatchEvent(new w.Event('change',{bubbles:true}));});
     await act(async () => {button('Apply').click();});
     assert.equal(w.document.getElementById('cfpm-ps-filter-panel'),null);
     assert.equal(trigger.getAttribute('aria-expanded'),'false');
@@ -66,6 +80,7 @@ test('native filter UI updates one existing table and restores original rows', a
     assert.equal(table.rows[1].cells.length,5);
     assert.equal(w.document.getElementById('native-next')?.hidden,true);
     await act(async () => trigger.click());
+    assert.equal(scopeSelect()?.value,'contest');
     const show = Array.from(w.document.querySelectorAll('#cfpm-ps-filter-panel label')).find(l => l.textContent?.includes('Show attempts beside names'))!.querySelector('input')!;
     await act(async () => show.click());
     await act(async () => button('Apply').click());

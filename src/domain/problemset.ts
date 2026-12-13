@@ -10,8 +10,24 @@ export interface PersonalProblem {
   errors: number;
 }
 export type PersonalStatus = 'untouched' | 'attempted' | 'solved' | 'upsolved';
+export type PersonalFilterStatus = 'all' | 'untouched' | 'attempted' | 'attempted-unsolved' | 'solved';
+export type StatusScope = 'all' | 'contest' | 'practice';
+
+export function normalizePersonalStatus(status: unknown, scope: unknown): { status: PersonalFilterStatus; statusScope: StatusScope } {
+  // Migrate previous saved dropdown values to the five simplified choices.
+  if (status === 'pending') return { status: 'attempted-unsolved', statusScope: 'contest' };
+  if (status === 'upsolved') return { status: 'solved', statusScope: 'practice' };
+  if (status === 'unsolved') return { status: 'attempted-unsolved', statusScope: 'all' };
+  if (status === 'solved' || status === 'attempted-unsolved') return {
+    status, statusScope: scope === 'contest' || scope === 'practice' ? scope : 'all',
+  };
+  if (status === 'untouched' || status === 'attempted') return { status, statusScope: 'all' };
+  return { status: 'all', statusScope: 'all' };
+}
+
 export interface ArchiveFilters {
   status: 'all' | 'attempted' | 'attempted-unsolved' | 'pending' | 'solved' | 'unsolved' | 'upsolved' | 'untouched';
+  statusScope: StatusScope;
   division: 'all' | ContestCategory;
   positions: string;
   minErrors: number;
@@ -23,7 +39,7 @@ export interface ArchiveFilters {
   sort: 'newest' | 'errors' | 'rating-asc' | 'rating-desc' | 'solved-count' | 'solved-count-asc';
 }
 export const DEFAULT_ARCHIVE_FILTERS: ArchiveFilters = {
-  status: 'all', division: 'all', positions: '', minErrors: 0, minRating: '', maxRating: '',
+  status: 'all', statusScope: 'all', division: 'all', positions: '', minErrors: 0, minRating: '', maxRating: '',
   include: [], exclude: [], match: 'all', sort: 'newest',
 };
 export function problemKey(contestId: number, index: string): string {
@@ -94,6 +110,17 @@ export function filterArchive(archive: readonly ArchiveProblem[], personal: Read
     if (filters.status === 'unsolved' && entry?.solved) return false;
     if (filters.status === 'upsolved' && status !== 'upsolved') return false;
     if (filters.status === 'untouched' && entry) return false;
+    // Personal Unsolved means touched and still without an accepted solution.
+    // The native hide-solved filter deliberately remains broader (untouched too).
+    if (filters.statusScope !== 'all' && entry) {
+      if (filters.status === 'solved' && (filters.statusScope === 'contest' ? !entry.solvedInContest : entry.solvedInContest)) return false;
+      if (filters.status === 'attempted-unsolved') {
+        const attempted = filters.statusScope === 'contest'
+          ? entry.attemptedInContest
+          : entry.submissions.some(s => !isOriginalContestSubmission(s, contests.get(s.problem.contestId ?? 0)));
+        if (!attempted) return false;
+      }
+    }
     if (filters.division !== 'all' && classifyContest(contests.get(p.contestId)) !== filters.division) return false;
     if (positions.length && !positions.some(pos => p.index.toUpperCase() === pos || (/^[A-Z]$/.test(pos) && new RegExp('^' + pos + '[0-9]+$').test(p.index.toUpperCase())))) return false;
     if ((entry?.errors ?? 0) < filters.minErrors) return false;

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ALL_CF_TAGS } from '../domain/friction';
-import { buildPersonalProblems, chooseUnsolved, DEFAULT_ARCHIVE_FILTERS, filterArchive, personalStatus, problemKey, readNativeArchiveFilters, matchesAttemptScope, type AttemptSource, type ArchiveFilters, type ArchiveProblem, type PersonalProblem } from '../domain/problemset';
-import { makeArchiveRow, nativeProblemRows, nativeProblemNameLink } from '../content/problemsetMount';
+import { buildPersonalProblems, chooseUnsolved, DEFAULT_ARCHIVE_FILTERS, filterArchive, personalStatus, problemKey, readNativeArchiveFilters, matchesAttemptScope, type AttemptSource, type ArchiveFilters, type ArchiveProblem, type PersonalFilterStatus, type StatusScope, normalizePersonalStatus, type PersonalProblem } from '../domain/problemset';
+import { makeArchiveRow, nativeProblemRows, nativeProblemNameLink, nativeProblemsetControlStyles } from '../content/problemsetMount';
 import { fetchContests, fetchProblemArchive, fetchUserSubmissions, fetchUserRating, UserFacingError } from '../services/codeforcesApi';
 import { useTheme } from '../hooks/useTheme';
 import { loadProblemArchive } from '../services/problemArchiveCache';
@@ -14,8 +14,8 @@ const STATUS_LABEL = { untouched: 'Untouched', attempted: 'Attempted', solved: '
 type Dataset = { personal: Map<string, PersonalProblem>; contests: Map<number, CodeforcesContest>; archive: ArchiveProblem[]; rated: Set<number> };
 type Popup = { anchor: HTMLElement; submissions: CodeforcesSubmission[] };
 type NativeCell = { cell: HTMLElement; key: string };
-type PersonalFilters = Pick<ArchiveFilters, 'status' | 'division' | 'positions' | 'minErrors' | 'exclude'> & { errorsFirst: boolean; hideRating: boolean; showSubmissions: boolean; source: AttemptSource; months: string };
-const defaults: PersonalFilters = { status: 'all', division: 'all', positions: '', minErrors: 0, exclude: [], errorsFirst: false, hideRating: false, showSubmissions: false, source: 'all', months: 'all' };
+type PersonalFilters = Pick<ArchiveFilters, 'division' | 'positions' | 'minErrors' | 'exclude' | 'statusScope'> & { status: PersonalFilterStatus; errorsFirst: boolean; hideRating: boolean; showSubmissions: boolean; source: AttemptSource; months: string };
+const defaults: PersonalFilters = { status: 'all', statusScope: 'all', division: 'all', positions: '', minErrors: 0, exclude: [], errorsFirst: false, hideRating: false, showSubmissions: false, source: 'all', months: 'all' };
 
 function needsArchiveFilters(filters: PersonalFilters): boolean {
   return filters.status !== 'all' || filters.division !== 'all' || !!filters.positions.trim() ||
@@ -26,7 +26,7 @@ function storageKey(handle: string | null) { return `cfpm:problemset:filters:${h
 function readSaved(handle: string | null): { enabled: boolean; filters: PersonalFilters } {
   try {
     const saved = JSON.parse(sessionStorage.getItem(storageKey(handle)) ?? 'null');
-    return { enabled: !!saved?.enabled, filters: { ...defaults, ...saved?.filters } };
+    return { enabled: !!saved?.enabled, filters: { ...defaults, ...saved?.filters, ...normalizePersonalStatus(saved?.filters?.status, saved?.filters?.statusScope) } };
   } catch { return { enabled: false, filters: defaults }; }
 }
 function save(handle: string | null, enabled: boolean, filters: PersonalFilters) {
@@ -91,6 +91,7 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
   }, [closePopup]);
 
   const [open, setOpen] = useState(false);
+  const nativeControls = useMemo(() => nativeProblemsetControlStyles(document), [open, theme.isDark]);
   const panelRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [panelPosition, setPanelPosition] = useState({ top: 0, right: 8, maxHeight: 560 });
@@ -250,7 +251,7 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
     <div className="cfpm-ps-toolbar" style={{ color: theme.text }}>
       <button ref={triggerRef} type="button" className="cfpm-ps-trigger"
         aria-expanded={open} aria-controls="cfpm-ps-filter-panel"
-        style={{ color: theme.text, background: theme.btnBg, borderColor: theme.btnBorder }}
+        style={nativeControls.button}
         onClick={() => {
           if (open) { setOpen(false); return; }
           setDraft(filters); setOpen(true);
@@ -261,14 +262,23 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
         <span aria-hidden="true">▾</span>
       </button>
       {open && createPortal(<div ref={panelRef} id="cfpm-ps-filter-panel" className="cfpm-ps-controls cfpm-ps-floating"
-        style={{ color: theme.text, background: theme.dropdownBg, borderColor: theme.dropdownBorder, ...panelPosition }}>
+        style={{ color: theme.text, background: theme.dropdownBg, borderColor: theme.dropdownBorder, ...nativeControls.form, ...panelPosition }}>
         {!handle ? <small>Log in for personal submission filters.</small> : <>
-          {!data && <>{loading ? <small role="status">Loading personal filters…</small> : <button type="button" onClick={() => void loadPersonal()}>Retry loading filters</button>}</>}
+          {!data && <>{loading ? <small role="status">Loading personal filters…</small> : <button type="button" style={nativeControls.button} onClick={() => void loadPersonal()}>Retry loading filters</button>}</>}
           {error && <p role="alert">{error}</p>}
           {data && <>
-            <label>Status<select value={draft.status} onChange={e => change('status', e.target.value as ArchiveFilters['status'])}>
-              <option value="all">Any status</option><option value="attempted">Previously submitted</option><option value="attempted-unsolved">Attempted but unsolved</option><option value="pending">Pending upsolves</option><option value="solved">Solved (including upsolved)</option><option value="upsolved">Upsolved</option><option value="untouched">Untouched</option>
+            <label>Status<select value={draft.status} onChange={e => setDraft(f => ({ ...f, status: e.target.value as PersonalFilterStatus, statusScope: 'all' }))}>
+              <option value="all">All</option><option value="untouched">Untouched</option><option value="attempted">Touched</option><option value="attempted-unsolved">Unsolved</option><option value="solved">Solved</option>
             </select></label>
+            {draft.status === 'untouched' && <small>No previous submissions.</small>}
+            {draft.status === 'attempted' && <small>Submitted at least once, solved or unsolved.</small>}
+            {(draft.status === 'solved' || draft.status === 'attempted-unsolved') && <label>
+              When<select value={draft.statusScope} onChange={e => change('statusScope', e.target.value as StatusScope)}
+                title="Original contest only; practice and virtual submissions count as out of contest.">
+                <option value="all">All</option><option value="contest">In contest</option><option value="practice">Out of contest</option>
+              </select>
+              {draft.status === 'attempted-unsolved' && <small>Submitted at least once, but not solved.</small>}
+            </label>}
             <div className="cfpm-ps-field-row">
               <label>Contest division<select value={draft.division} onChange={e => change('division', e.target.value as ArchiveFilters['division'])}>
                 <option value="all">All divisions</option><option value="Div1">Div. 1</option><option value="Div2">Div. 2 / Educational</option><option value="Div3">Div. 3</option><option value="Div4">Div. 4</option><option value="Div1+Div2">Combined / Global</option><option value="Other">Other</option>
@@ -286,34 +296,34 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
                 <small>Activity and period select previously submitted problems; counts and status remain all-time.</small>
                 <label>Minimum wrong attempts<input type="number" min={0} step={1} value={draft.minErrors} onChange={e => change('minErrors', Math.max(0, Math.floor(Number(e.target.value) || 0)))} /></label>
                 <label>Exclude topics<select value="" onChange={e => { if (e.target.value) change('exclude', [...draft.exclude, e.target.value]); }}><option value="">Add topic…</option>{ALL_CF_TAGS.filter(t => !draft.exclude.includes(t)).map(t => <option key={t}>{t}</option>)}</select></label>
-                {draft.exclude.length > 0 && <div>{draft.exclude.map(t => <button key={t} type="button" className="cfpm-ps-chip" onClick={() => change('exclude', draft.exclude.filter(x => x !== t))}>{t} ×</button>)}</div>}
+                {draft.exclude.length > 0 && <div>{draft.exclude.map(t => <button key={t} type="button" className="cfpm-ps-chip" style={nativeControls.button} onClick={() => change('exclude', draft.exclude.filter(x => x !== t))}>{t} ×</button>)}</div>}
                 <label className="cfpm-ps-check"><input type="checkbox" checked={draft.errorsFirst} onChange={e => change('errorsFirst', e.target.checked)} /> Sort by wrong attempts</label>
                 <label className="cfpm-ps-check"><input type="checkbox" checked={draft.hideRating} onChange={e => change('hideRating', e.target.checked)} /> Hide difficulty</label>
               </div>
             </details>
             <label className="cfpm-ps-check"><input type="checkbox" checked={draft.showSubmissions} onChange={e => change('showSubmissions', e.target.checked)} /> Show attempts beside names</label>
             <div className="cfpm-ps-actions">
-              <button type="button" onClick={() => apply({ ...defaults, showSubmissions: draft.showSubmissions })}>Clear filters</button>
-              <button type="button" className="cfpm-ps-apply" style={{ background: theme.btnActiveBg, color: theme.btnActiveText, borderColor: theme.btnActiveBorder }}
+              <button type="button" style={nativeControls.button} onClick={() => apply({ ...defaults, showSubmissions: draft.showSubmissions })}>Clear filters</button>
+              <button type="button" className="cfpm-ps-apply" style={nativeControls.button}
                 onClick={() => { apply(draft); setOpen(false); triggerRef.current?.focus(); }}>Apply</button>
             </div>
             <details className="cfpm-ps-section"><summary>Practice progress</summary>
               <div className="cfpm-ps-section-content">
                 <small>{matched.length.toLocaleString()} matching · {progress.solved.toLocaleString()} solved · {progress.attempted.toLocaleString()} attempted · {progress.untouched.toLocaleString()} untouched</small>
                 <progress aria-label="Solved within matching problems" value={progress.solved} max={Math.max(1, matched.length)} />
-                <button type="button" disabled={loading} onClick={() => void loadPersonal()}>{loading ? 'Refreshing…' : 'Refresh history'}</button>
+                <button type="button" style={nativeControls.button} disabled={loading} onClick={() => void loadPersonal()}>{loading ? 'Refreshing…' : 'Refresh history'}</button>
               </div>
             </details>
-            <button type="button" disabled={matched.length === progress.solved} title="Uses the currently applied filters" onClick={() => { const p = chooseUnsolved(matched, data.personal); if (p) location.assign(`/problemset/problem/${p.contestId}/${p.index}`); }}>Random unsolved problem</button>
+            <button type="button" style={nativeControls.button} disabled={matched.length === progress.solved} title="Uses the currently applied filters" onClick={() => { const p = chooseUnsolved(matched, data.personal); if (p) location.assign(`/problemset/problem/${p.contestId}/${p.index}`); }}>Random unsolved problem</button>
           </>}
         </>}
       </div>, document.body)}
     </div>
     {cells.map(({ cell, key }, i) => createPortal(submissionCell(data?.personal.get(key)), cell, key + ':' + i))}
     {paginationHost && createPortal(<>
-      <button type="button" disabled={actualPage === 0} onClick={() => { closePopup(); setPage(actualPage - 1); }}>Previous</button>
+      <button type="button" style={nativeControls.button} disabled={actualPage === 0} onClick={() => { closePopup(); setPage(actualPage - 1); }}>Previous</button>
       <span>Page {actualPage + 1} / {pageCount}</span>
-      <button type="button" disabled={actualPage + 1 >= pageCount} onClick={() => { closePopup(); setPage(actualPage + 1); }}>Next</button>
+      <button type="button" style={nativeControls.button} disabled={actualPage + 1 >= pageCount} onClick={() => { closePopup(); setPage(actualPage + 1); }}>Next</button>
     </>, paginationHost)}
     {popup && popupProblem && <SubmissionPopup handle={handle ?? undefined} label="Submissions" ids={popup.submissions.map(s => s.id)} verdicts={popupVerdicts} contestId={popupProblem.contestId ?? 0} contestMap={popupContests} timingMap={new Map()} submissionDates={new Map(popup.submissions.map(s => [s.id, s.creationTimeSeconds]))} badgeBg={theme.btnBg} badgeFg={theme.text} theme={theme} crossContestSort="time" anchor={popup.anchor} problemIndex={popupProblem.index} problemName={popupProblem.name} problemContestName={data?.contests.get(popupProblem.contestId ?? 0)?.name} onClose={closePopup} />}
   </>;
