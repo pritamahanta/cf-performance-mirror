@@ -89,17 +89,31 @@ test('native filters combine tags, difficulty, sorting, and solved preferences',
   assert.deepEqual(filtered.map(p => p.index), ['D','E']);
 });
 
-test('archive rows follow the native table column structure and never clone stale actions', () => {
-  const dom = new JSDOM(`<table class="problems"><tr><th>ID</th><th>Title</th><th>Actions</th><th>Rating</th><th>Solved</th></tr><tr><td class="id accepted-problem"><a href="/problemset/problem/100/A">100A</a></td><td><a href="/problemset/problem/100/A">Old</a></td><td><a href="/problemset/submit?problemCode=100A">Submit</a></td><td><span class="ProblemRating">800</span></td><td><a href="/problemset/status/100/problem/A">100</a></td></tr></table>`, {url:'https://codeforces.com/problemset'});
+test('archive rows inherit native markup and correct status, icons and links without stale actions', () => {
+  const dom = new JSDOM('<table class="problems"><tr><th>ID</th><th>Title</th><th>Actions</th><th>Rating</th><th>Solved</th></tr><tr id="old" class="dark accepted-problem"><td class="id accepted-problem"><a href="/problemset/problem/100/A">100A</a></td><td style="text-align:left"><div style="float:left"><a href="/problemset/problem/100/A">Old</a></div><div class="notice small"><a class="notice" href="/problemset?tags=math">math</a></div></td><td class="act"><a href="/problemset/submit?problemCode=100A"><img src="/images/submit.png"></a><img class="add-to-favourite" data-problem-id="100A" onclick="bad()"></td><td><span class="ProblemRating">800</span></td><td class="right"><a href="/problemset/status/100/problem/A"><img src="/images/solved.png"> x100</a></td></tr></table>', {url:'https://codeforces.com/problemset'});
   const table = dom.window.document.querySelector('table')!;
-  const row = makeArchiveRow(table,table.rows[1],archive[3],true);
+  const row = makeArchiveRow(table,table.rows[1],archive[3],false,'attempted');
   assert.equal(row.cells.length,5);
-  assert.equal(row.cells[1].textContent,'E');
+  assert.ok(row.classList.contains('dark'));
+  assert.ok(row.classList.contains('rejected-problem'));
+  assert.equal(row.classList.contains('accepted-problem'),false);
+  assert.equal(row.id,'');
+  assert.equal(row.cells[1].style.textAlign,'left');
+  assert.equal(row.cells[1].querySelector('div[style] a')?.textContent,'E');
+  assert.equal(row.cells[1].querySelector('.notice.small a')?.textContent,archive[3].tags[0]);
+  assert.ok(row.cells[1].querySelector('a[href="/problemset?tags=dp"]'));
   assert.equal(row.cells[3].textContent,'1700');
-  assert.ok(row.querySelector('a[href="/problemset/status/200/problem/E"]'));
+  assert.ok(row.querySelector('a[href="/problemset/status/200/problem/E"] img'));
+  assert.match(row.cells[4].textContent ?? '',/x100/);
+  assert.ok(row.querySelector('a[href="/problemset/submit?problemCode=200E"] img'));
   assert.equal(row.querySelector('a[href*="100A"]'),null);
+  assert.equal(row.querySelector('.add-to-favourite'),null);
   assert.equal(row.cells[0].classList.contains('accepted-problem'),false);
   assert.equal(dom.window.document.querySelectorAll('table').length,1);
+  assert.equal(table.rows[1].id,'old');
+  const hidden = makeArchiveRow(table,table.rows[1],archive[3],true,'upsolved');
+  assert.equal(hidden.cells[1].querySelector('.notice.small'),null);
+  assert.ok(hidden.classList.contains('accepted-problem'));
   dom.window.close();
 });
 

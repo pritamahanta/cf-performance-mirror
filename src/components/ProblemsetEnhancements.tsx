@@ -93,6 +93,28 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
   const [open, setOpen] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const [panelPosition, setPanelPosition] = useState({ top: 0, right: 8, maxHeight: 560 });
+  useLayoutEffect(() => {
+    if (!open) return;
+    const reposition = () => {
+      const rect = triggerRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const width = Math.min(312, window.innerWidth - 16);
+      setPanelPosition({
+        top: rect.bottom + 5,
+        right: Math.max(8, Math.min(window.innerWidth - rect.right, window.innerWidth - width - 8)),
+        maxHeight: Math.max(100, Math.min(560, window.innerHeight - rect.bottom - 13)),
+      });
+    };
+    reposition();
+    window.addEventListener('resize', reposition);
+    document.addEventListener('scroll', reposition, true);
+    return () => {
+      window.removeEventListener('resize', reposition);
+      document.removeEventListener('scroll', reposition, true);
+    };
+  }, [open]);
+
   useEffect(() => {
     if (!open) return;
     const closeOutside = (e: PointerEvent) => {
@@ -135,17 +157,29 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
     if (!data || !originals.length) return;
     const template = originals[0].row;
     const header = Array.from(table.rows).find(r => r.querySelector('th')) ?? (table.rows[0] !== template ? table.rows[0] : undefined);
+    const oldEdges: HTMLElement[] = [];
+    const copyNativeEdgeClasses = (previous: HTMLElement | undefined, cell: HTMLElement) => {
+      for (const cls of ['dark', 'light', 'right', 'top', 'bottom']) {
+        if (previous?.classList.contains(cls)) cell.classList.add(cls);
+      }
+      if (previous?.classList.contains('right')) {
+        previous.classList.remove('right'); oldEdges.push(previous);
+      }
+    };
+    const oldHeaderEdge = header?.cells[header.cells.length - 1];
     const label = filters.showSubmissions ? header?.appendChild(document.createElement('th')) : undefined;
-    if (label) { label.textContent = 'My submissions'; label.scope = 'col'; label.className = 'cfpm-ps-native-cell'; }
+    if (label) { label.textContent = 'My submissions'; label.scope = 'col'; label.className = 'cfpm-ps-native-cell'; copyNativeEdgeClasses(oldHeaderEdge, label); }
     const inserted: HTMLTableRowElement[] = [];
     const parent = originals[0].parent;
     const originalMap = new Map(originals.map(r => [r.key, r.row]));
     let rows: { row: HTMLTableRowElement; key: string }[] = originals;
     if (custom) {
       originals.forEach(r => r.row.remove());
-      rows = matched.slice(actualPage * PAGE_SIZE, (actualPage + 1) * PAGE_SIZE).map(p => {
+      rows = matched.slice(actualPage * PAGE_SIZE, (actualPage + 1) * PAGE_SIZE).map((p, index) => {
         const key = problemKey(p.contestId,p.index);
-        const row = originalMap.get(key) ?? makeArchiveRow(table, template, p, native.hideUnsolvedTags && !data.personal.get(key)?.solved);
+        const entry = data.personal.get(key);
+        const nativeTemplate = originals[index % originals.length].row;
+        const row = originalMap.get(key) ?? makeArchiveRow(table, nativeTemplate, p, native.hideUnsolvedTags && !entry?.solved, personalStatus(entry));
         if (!originalMap.has(key)) inserted.push(row);
         parent.appendChild(row);
         return { row, key };
@@ -156,12 +190,14 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
       }
     }
     const next = (filters.showSubmissions ? rows : []).map(({ row, key }) => {
-      const cell = row.insertCell(); cell.className = 'cfpm-ps-native-cell'; return { cell, key };
+      const oldEdge = row.cells[row.cells.length - 1];
+      const cell = row.insertCell(); cell.className = 'cfpm-ps-native-cell'; copyNativeEdgeClasses(oldEdge, cell); return { cell, key };
     });
     table.classList.toggle('cfpm-ps-hide-rating', filters.hideRating);
     setCells(next);
     return () => {
       label?.remove(); next.forEach(({ cell }) => cell.remove());
+      oldEdges.forEach(cell => cell.classList.add('right'));
       inserted.forEach(row => row.remove());
       if (custom) {
         // Restore precise native row order and even native event handlers.
@@ -227,8 +263,8 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
         Filters{activeCount > 0 && <span className="cfpm-ps-count" style={{ background: theme.btnActiveBg, color: theme.btnActiveText }}>{activeCount}</span>}
         <span aria-hidden="true">▾</span>
       </button>
-      {open && <div ref={panelRef} id="cfpm-ps-filter-panel" className="cfpm-ps-controls"
-        style={{ color: theme.text, background: theme.dropdownBg, borderColor: theme.dropdownBorder }}>
+      {open && createPortal(<div ref={panelRef} id="cfpm-ps-filter-panel" className="cfpm-ps-controls cfpm-ps-floating"
+        style={{ color: theme.text, background: theme.dropdownBg, borderColor: theme.dropdownBorder, ...panelPosition }}>
         {!handle ? <small>Log in for personal submission filters.</small> : <>
           {!data && <>{loading ? <small role="status">Loading personal filters…</small> : <button type="button" onClick={() => void loadPersonal()}>Retry loading filters</button>}</>}
           {error && <p role="alert">{error}</p>}
@@ -274,7 +310,7 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
             <button type="button" disabled={matched.length === progress.solved} title="Uses the currently applied filters" onClick={() => { const p = chooseUnsolved(matched, data.personal); if (p) location.assign(`/problemset/problem/${p.contestId}/${p.index}`); }}>Random unsolved problem</button>
           </>}
         </>}
-      </div>}
+      </div>, document.body)}
     </div>
     {cells.map(({ cell, key }, i) => createPortal(submissionCell(data?.personal.get(key)), cell, key + ':' + i))}
     {paginationHost && createPortal(<>

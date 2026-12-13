@@ -518,7 +518,7 @@
 .cfpm-ps-toolbar { display: flex; justify-content: flex-end; align-items: center; position: relative; }
 .cfpm-ps-trigger { display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; font: inherit; font-size: 12px; border: 1px solid; border-radius: 4px; cursor: pointer; }
 .cfpm-ps-count { display: inline-flex; align-items: center; justify-content: center; min-width: 17px; height: 17px; padding: 0 2px; box-sizing: border-box; border-radius: 9px; font-size: 10px; }
-.cfpm-ps-toolbar .cfpm-ps-controls { position: absolute; z-index: 1000; top: calc(100% + 5px); right: 0; width: min(312px, 90vw); max-height: min(75vh, 560px); overflow: auto; box-sizing: border-box; border: 1px solid; border-radius: 6px; padding: 12px; box-shadow: 0 6px 22px rgba(0,0,0,.14); gap: 10px; }
+.cfpm-ps-controls.cfpm-ps-floating { position: fixed; z-index: 10000; width: min(312px, calc(100vw - 16px)); overflow: auto; box-sizing: border-box; border: 1px solid; border-radius: 6px; padding: 12px; box-shadow: 0 6px 22px rgba(0,0,0,.14); gap: 10px; }
 .cfpm-ps-field-row { display: grid; grid-template-columns: 1.2fr 1fr; gap: 8px; }
 .cfpm-ps-field-row > label { min-width: 0; }
 .cfpm-ps-section { padding-top: 6px; border-top: 1px solid rgba(128,128,128,.25); }
@@ -527,3 +527,8 @@
 .cfpm-ps-actions { display: flex; justify-content: flex-end; gap: 6px; }
 .cfpm-ps-actions button { padding: 4px 10px; }
 .cfpm-ps-apply { border: 1px solid; border-radius: 3px; }
+
+/* Match the Problems/Submit navigation row without adding vertical space. */
+.cfpm-ps-nav-anchor { position: relative; }
+#cfpm-problemset.cfpm-ps-menu-host { position: absolute; right: 0; top: 50%; transform: translateY(-50%); margin: 0; z-index: 10; }
+#cfpm-problemset.cfpm-ps-menu-host .cfpm-ps-trigger { padding: 3px 7px; }
