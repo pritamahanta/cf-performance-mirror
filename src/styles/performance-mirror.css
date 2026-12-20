@@ -365,14 +365,6 @@
   max-width: 100%;
 }
 
-.cfpm-clock-room {
-  padding-inline-end: var(--cfpm-clock-room);
-  text-align: start;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 .cfpm-clock {
   position: relative;
   display: grid;

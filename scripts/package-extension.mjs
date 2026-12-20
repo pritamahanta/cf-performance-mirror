@@ -25,8 +25,11 @@ if (isFirefox) {
   if (manifest.optional_permissions.length === 0) delete manifest.optional_permissions;
   manifest.browser_specific_settings = {
     gecko: {
-      id: 'cfmirror@perxeusss',
-      strict_min_version: '109.0',
+      id: 'cf-performance-mirror@pritamahanta',
+      strict_min_version: '140.0',
+      data_collection_permissions: {
+        required: ['websiteContent', 'browsingActivity'],
+      },
     },
   };
   await writeFile(outputManifest, `${JSON.stringify(manifest, null, 2)}\n`);
