@@ -72,6 +72,15 @@ test('clock stays outside Codeforces statement comparison, including on narrow l
     textWidth = 250;
     reposition();
     assert.equal(anchor.style.height, '32px');
+    // A collapsed clock fits where the expanded toolbar needed a separate row.
+    textWidth = 230;
+    toolbarWidth = 26;
+    reposition();
+    assert.equal(anchor.style.height, '0px');
+    assert.equal(host.style.top, '23px');
+    toolbarWidth = 120;
+    reposition();
+    assert.equal(anchor.style.height, '32px');
     toolbarWidth = toolbarHeight = 0;
     reposition();
     assert.equal(anchor.style.height, '0px');
