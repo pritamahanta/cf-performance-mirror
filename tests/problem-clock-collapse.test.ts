@@ -47,7 +47,8 @@ test('clock collapses without changing timer progress, alarms or extension visib
     return element;
   };
   const click = async (label: string) => { await act(async () => button(label).click()); };
-  const controls = () => w.document.querySelector<HTMLElement>('#cfpm-clock-controls')!;
+  const toolbar = () => w.document.querySelector<HTMLElement>('.cfpm-clock')!;
+  const time = () => toolbar().querySelector<HTMLElement>(':scope > .cfpm-clock-time');
   const settings = () => w.document.querySelector<HTMLElement>('#cfpm-clock-settings')!;
   const tick = async (next: number) => {
     now = next;
@@ -56,7 +57,8 @@ test('clock collapses without changing timer progress, alarms or extension visib
 
   try {
     await act(async () => root.render(createElement(ProblemClock, { problemKey })));
-    assert.equal(controls().hidden, false);
+    assert.ok(time());
+    assert.equal(toolbar().querySelectorAll(':scope > button').length, 4);
     await click('Start timer');
     const savedTimer = w.localStorage.getItem(key);
     assert.ok(savedTimer);
@@ -67,8 +69,9 @@ test('clock collapses without changing timer progress, alarms or extension visib
     const toggle = button('Hide timer');
     toggle.focus();
     await click('Hide timer');
-    assert.equal(controls().hidden, true);
-    assert.equal(settings().hidden, true);
+    assert.equal(time(), null);
+    assert.equal(settings(), null);
+    assert.equal(toolbar().querySelectorAll(':scope > button').length, 1);
     assert.equal(button('Show timer'), toggle);
     assert.equal(w.document.activeElement, toggle);
     assert.equal(toggle.getAttribute('aria-expanded'), 'false');
@@ -79,7 +82,8 @@ test('clock collapses without changing timer progress, alarms or extension visib
     assert.equal(alerts.length, 1);
 
     await click('Show timer');
-    assert.equal(controls().hidden, false);
+    assert.ok(time());
+    assert.equal(toolbar().querySelectorAll(':scope > button').length, 4);
     assert.equal(settings().hidden, true);
     assert.equal(w.document.querySelector('[role="timer"]')?.textContent, '00:24:50');
     assert.ok(button('Pause timer'));

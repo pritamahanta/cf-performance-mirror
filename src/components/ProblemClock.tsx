@@ -198,7 +198,6 @@ function ProblemClockToolbar({ problemKey }: { problemKey: string }) {
         aria-label={collapsed ? `Show ${mode}` : `Hide ${mode}`}
         title={collapsed ? `${modeLabel} ${clockText}${reading.complete ? ' — Time’s up' : ''}` : `Hide ${mode}`}
         aria-expanded={!collapsed}
-        aria-controls="cfpm-clock-controls"
         data-mode={mode}
         data-complete={reading.complete}
         onClick={() => {
@@ -213,7 +212,7 @@ function ProblemClockToolbar({ problemKey }: { problemKey: string }) {
         )}
       </button>
       <span className="cfpm-clock-announcement" role="status">{reading.complete ? 'Time’s up' : ''}</span>
-      <div id="cfpm-clock-controls" className="cfpm-clock-controls" hidden={collapsed}>
+      {!collapsed && (<>
         <span
           className="cfpm-clock-time"
           role="timer"
@@ -304,7 +303,7 @@ function ProblemClockToolbar({ problemKey }: { problemKey: string }) {
             </form>
           )}
         </div>
-      </div>
+      </>)}
     </section>
   );
 }

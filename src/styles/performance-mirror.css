@@ -362,12 +362,14 @@
   inset-inline-end: 0;
   top: 0;
   z-index: 2;
+  width: max-content;
   max-width: 100%;
 }
 
 .cfpm-clock {
   position: relative;
   display: grid;
+  grid-auto-flow: column;
   grid-template-columns: 20px 48px repeat(3, 20px);
   align-items: center;
   gap: 3px;
@@ -384,10 +386,6 @@
 
 .cfpm-clock[data-show-hours="true"] { grid-template-columns: 20px 62px repeat(3, 20px); }
 .cfpm-clock[data-collapsed="true"] { grid-template-columns: 20px; }
-
-/* Keep the existing grid and popover layout, while hiding all clock controls together. */
-.cfpm-clock-controls { display: contents; }
-.cfpm-clock-controls[hidden] { display: none; }
 
 .cfpm-clock-time {
   min-width: 0;
