@@ -176,7 +176,15 @@ function ProblemClockToolbar({ problemKey }: { problemKey: string }) {
   const primaryLabel = reading.running ? 'Pause'
     : reading.complete ? 'Restart'
       : reading.started ? 'Resume' : 'Start';
-  const colors = {
+  // Keep intrinsic toolbar sizing independent of the host page and any older injected CSS.
+  const toolbarStyle = {
+    display: 'inline-flex',
+    flexDirection: 'row',
+    flexWrap: 'nowrap',
+    alignItems: 'center',
+    width: 'max-content',
+    boxSizing: 'border-box',
+    gap: 3,
     '--cfpm-clock-bg': theme.bg,
     '--cfpm-clock-text': theme.text,
     '--cfpm-clock-border': theme.borderLight,
@@ -191,7 +199,7 @@ function ProblemClockToolbar({ problemKey }: { problemKey: string }) {
   } as CSSProperties;
 
   return (
-    <section ref={toolbarRef} className="cfpm-clock" aria-label="CFPM problem clock" data-show-hours={showHours} data-collapsed={collapsed} style={colors}>
+    <section ref={toolbarRef} className="cfpm-clock" aria-label="CFPM problem clock" data-show-hours={showHours} data-collapsed={collapsed} style={toolbarStyle}>
       <button
         type="button"
         className="cfpm-clock-icon cfpm-clock-toggle"
@@ -213,15 +221,6 @@ function ProblemClockToolbar({ problemKey }: { problemKey: string }) {
       </button>
       <span className="cfpm-clock-announcement" role="status">{reading.complete ? 'Time’s up' : ''}</span>
       {!collapsed && (<>
-        <span
-          className="cfpm-clock-time"
-          role="timer"
-          aria-label={mode === 'timer' ? 'Time remaining' : 'Elapsed time'}
-          title={reading.complete ? 'Time’s up' : `${modeLabel} ${clockText}`}
-          data-complete={reading.complete}
-        >
-          {clockText}
-        </span>
         <button
           type="button"
           className="cfpm-clock-icon"
@@ -231,6 +230,16 @@ function ProblemClockToolbar({ problemKey }: { problemKey: string }) {
         >
           <span className={reading.running ? 'cfpm-clock-pause' : 'cfpm-clock-play'} aria-hidden="true" />
         </button>
+        <span
+          className="cfpm-clock-time"
+          role="timer"
+          aria-label={mode === 'timer' ? 'Time remaining' : 'Elapsed time'}
+          title={reading.complete ? 'Time’s up' : `${modeLabel} ${clockText}`}
+          data-complete={reading.complete}
+          style={{ flex: '0 0 auto', minWidth: showHours ? 62 : 48, overflow: 'visible', textOverflow: 'clip' }}
+        >
+          {clockText}
+        </span>
         <button
           type="button"
           className="cfpm-clock-icon cfpm-clock-reset"

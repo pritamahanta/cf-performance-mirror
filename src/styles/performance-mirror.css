@@ -368,11 +368,6 @@
 
 .cfpm-clock {
   position: relative;
-  display: grid;
-  grid-auto-flow: column;
-  grid-template-columns: 20px 48px repeat(3, 20px);
-  align-items: center;
-  gap: 3px;
   padding: 2px 4px;
   border: 1px solid var(--cfpm-clock-border);
   border-radius: 5px;
@@ -384,13 +379,7 @@
   white-space: nowrap;
 }
 
-.cfpm-clock[data-show-hours="true"] { grid-template-columns: 20px 62px repeat(3, 20px); }
-.cfpm-clock[data-collapsed="true"] { grid-template-columns: 20px; }
-
 .cfpm-clock-time {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
   color: var(--cfpm-clock-text);
   font: 600 12px ui-monospace, monospace;
   font-variant-numeric: tabular-nums;
@@ -435,6 +424,7 @@
 .cfpm-clock .cfpm-clock-icon {
   display: grid;
   place-items: center;
+  flex: 0 0 20px;
   width: 20px;
   height: 20px;
   padding: 0;

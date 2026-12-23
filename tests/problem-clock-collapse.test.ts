@@ -59,6 +59,13 @@ test('clock collapses without changing timer progress, alarms or extension visib
     await act(async () => root.render(createElement(ProblemClock, { problemKey })));
     assert.ok(time());
     assert.equal(toolbar().querySelectorAll(':scope > button').length, 4);
+    assert.equal(toolbar().style.display, 'inline-flex');
+    assert.equal(toolbar().style.flexWrap, 'nowrap');
+    assert.equal(toolbar().style.width, 'max-content');
+    assert.deepEqual(
+      Array.from(toolbar().querySelectorAll(':scope > button, :scope > [role="timer"]')).map(el => el.getAttribute('aria-label')),
+      ['Hide timer', 'Start timer', 'Time remaining', 'Reset timer', 'Clock settings'],
+    );
     await click('Start timer');
     const savedTimer = w.localStorage.getItem(key);
     assert.ok(savedTimer);
@@ -72,6 +79,7 @@ test('clock collapses without changing timer progress, alarms or extension visib
     assert.equal(time(), null);
     assert.equal(settings(), null);
     assert.equal(toolbar().querySelectorAll(':scope > button').length, 1);
+    assert.equal(toolbar().style.width, 'max-content');
     assert.equal(button('Show timer'), toggle);
     assert.equal(w.document.activeElement, toggle);
     assert.equal(toggle.getAttribute('aria-expanded'), 'false');

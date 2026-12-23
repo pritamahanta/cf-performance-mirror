@@ -15,6 +15,8 @@ export function mountProblemClockHost(): HTMLElement | null {
   ));
   const host = document.createElement('div');
   host.id = 'cfpm-problem-clock';
+  // Measure the current toolbar, not a width left over from the expanded state.
+  host.style.width = 'max-content';
   anchor.append(host);
 
   const range = document.createRange();
