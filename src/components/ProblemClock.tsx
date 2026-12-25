@@ -204,7 +204,7 @@ function ProblemClockToolbar({ problemKey }: { problemKey: string }) {
     width: 'max-content',
     boxSizing: 'border-box',
     gap: 0,
-    marginBlockEnd: 8,
+    marginBlockEnd: 0,
     '--cfpm-clock-bg': theme.bg,
     '--cfpm-clock-text': theme.text,
     '--cfpm-clock-border': theme.borderLight,

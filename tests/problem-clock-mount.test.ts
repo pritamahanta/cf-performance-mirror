@@ -70,3 +70,88 @@ test('clock has its own in-flow row outside native problem text and notices', ()
     window.close();
   }
 });
+
+test('clock aligns with secondary navigation and reserves expanded width before using the row', () => {
+  const { window } = new JSDOM(`
+    <div class="second-level-menu" style="position:static">
+      <ul class="second-level-menu-list"><li><a href="/contest/123">Problems</a></li><li><a href="/contest/123/submit">Submit</a></li></ul>
+    </div>
+    <div class="problemindexholder">
+      <div class="ttypography"><div class="problem-statement"><div class="header"><div class="title">A. Test</div></div></div></div>
+    </div>
+  `);
+  const doc = window.document;
+  const originalDocument = globalThis.document;
+  const originalObserver = globalThis.ResizeObserver;
+  let reposition = () => {};
+  globalThis.document = doc;
+  globalThis.ResizeObserver = class {
+    constructor(callback: () => void) { reposition = callback; }
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver;
+  try {
+    const native = doc.querySelector('.ttypography')!;
+    const originalMarkup = native.outerHTML;
+    const host = mountProblemClockHost()!;
+    const anchor = host.parentElement!;
+    const menu = doc.querySelector<HTMLElement>('.second-level-menu')!;
+    const holder = doc.querySelector('.problemindexholder')!;
+    host.innerHTML = '<section class="cfpm-clock"><button>Toggle</button><div class="cfpm-clock-reveal"><div class="cfpm-clock-controls">Clock</div></div></section>';
+    const clock = host.querySelector('.cfpm-clock')!;
+    const controls = host.querySelector('.cfpm-clock-controls')!;
+    const reveal = host.querySelector('.cfpm-clock-reveal')!;
+    const rect = (x: number, y: number, w: number, h: number) => new window.DOMRect(x, y, w, h);
+    let nativeLinkRight = 190;
+    let revealWidth = 134;
+    const fallbackHeight = () => anchor.style.display === 'none' ? 0 : 34;
+    menu.getBoundingClientRect = () => rect(10, 100, 900, 26);
+    holder.getBoundingClientRect = () => rect(10, 140, 700, 400);
+    native.getBoundingClientRect = () => rect(10, 145 + fallbackHeight(), 700, 400);
+    anchor.getBoundingClientRect = () => rect(10, 145, 700, fallbackHeight());
+    clock.getBoundingClientRect = () => rect(0, 0, 30 + revealWidth, 26);
+    controls.getBoundingClientRect = () => rect(0, 0, 134, 20);
+    reveal.getBoundingClientRect = () => rect(0, 0, revealWidth, 20);
+    Array.from(menu.querySelectorAll('li, a')).forEach(el => {
+      el.getBoundingClientRect = () => rect(10, 103, nativeLinkRight - 10, 20);
+    });
+    window.Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
+
+    reposition();
+    assert.equal(host.parentElement, menu);
+    assert.equal(host.dataset.placement, 'menu');
+    assert.equal(anchor.style.display, 'none');
+    assert.equal(host.style.position, 'absolute');
+    assert.equal(host.style.left, '700px');
+    assert.equal(host.style.top, '13px');
+    assert.equal(native.outerHTML, originalMarkup);
+
+    nativeLinkRight = 600;
+    reposition();
+    assert.equal(host.parentElement, menu);
+    assert.equal(host.style.left, '900px'); // Use the entire menu before adding a row.
+
+    nativeLinkRight = 850;
+    reposition();
+    assert.equal(host.parentElement, anchor);
+    assert.equal(host.dataset.placement, 'fallback');
+    assert.equal(anchor.style.display, 'flex');
+
+    // A collapsed icon alone would fit, but reopening would collide.
+    revealWidth = 0;
+    reposition();
+    assert.equal(host.parentElement, anchor);
+    assert.equal(host.querySelector('.cfpm-clock'), clock);
+
+    nativeLinkRight = 190;
+    reposition();
+    assert.equal(host.parentElement, menu);
+    assert.equal(host.querySelector('.cfpm-clock'), clock);
+    assert.equal(native.outerHTML, originalMarkup);
+  } finally {
+    globalThis.document = originalDocument;
+    globalThis.ResizeObserver = originalObserver;
+    window.close();
+  }
+});

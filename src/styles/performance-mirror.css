@@ -356,7 +356,9 @@
 .cfpm-fsub-row:hover { opacity: 0.72; }
 
 /* Geometry is defined at mount time so legacy overlay rules cannot win. */
+#cfpm-problem-clock { display: flex; }
 #cfpm-problem-clock:empty { display: none; }
+#cfpm-problem-clock[data-placement="fallback"]:not(:empty) { margin-block-end: 8px; }
 
 .cfpm-clock {
   position: relative;
