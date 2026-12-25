@@ -98,9 +98,15 @@ test('clock collapses without changing timer progress, alarms or extension visib
     assert.equal(button('Show timer'), toggle);
     assert.equal(w.document.activeElement, toggle);
     assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+    assert.equal(toggle.dataset.running, 'true');
+    assert.equal(toggle.dataset.urgent, 'false');
+    const normalColor = toggle.style.color;
+    assert.ok(normalColor);
+    const liveHand = () => toggle.querySelector('.cfpm-clock-live-hand')?.getAttribute('transform');
 
     await tick(11000);
     assert.match(toggle.title, /00:24:50/);
+    assert.equal(liveHand(), 'rotate(60 12 12)');
     assert.equal(w.localStorage.getItem(key), savedTimer);
     assert.equal(alerts.length, 1);
 
@@ -121,9 +127,22 @@ test('clock collapses without changing timer progress, alarms or extension visib
     assert.equal(w.localStorage.getItem(key), savedTimer);
     assert.equal(alerts.length, 1);
     await click('Hide timer');
+    await tick(1441000);
+    assert.match(toggle.title, /00:01:00/);
+    assert.equal(toggle.dataset.urgent, 'false');
+    assert.equal(toggle.style.color, normalColor);
+    await tick(1442000);
+    assert.match(toggle.title, /00:00:59/);
+    assert.equal(toggle.dataset.urgent, 'true');
+    assert.notEqual(toggle.style.color, normalColor);
+    const urgentColor = toggle.style.color;
+    assert.equal(toggle.dataset.running, 'true');
+    assert.equal(liveHand(), 'rotate(6 12 12)');
     await tick(1501000);
     assert.match(toggle.title, /00:00:00/);
     assert.equal(toggle.dataset.complete, 'true');
+    assert.equal(toggle.dataset.running, 'false');
+    assert.equal(toggle.style.color, urgentColor);
     assert.equal(w.document.querySelector('[role="status"]')?.textContent, 'Time’s up');
     assert.equal(alerts.length, 1);
     await click('Show timer');
@@ -138,10 +157,20 @@ test('clock collapses without changing timer progress, alarms or extension visib
     await click('Hide stopwatch');
     await tick(1506000);
     assert.match(button('Show stopwatch').title, /00:05/);
+    assert.equal(toggle.dataset.running, 'true');
+    assert.equal(toggle.dataset.urgent, 'false');
+    assert.equal(toggle.style.color, normalColor);
+    assert.equal(liveHand(), 'rotate(30 12 13)');
     assert.equal(w.localStorage.getItem(key), savedStopwatch);
     assert.equal(alerts.length, alertCount);
     await click('Show stopwatch');
     assert.ok(button('Pause stopwatch'));
+    await click('Pause stopwatch');
+    await click('Hide stopwatch');
+    assert.equal(toggle.dataset.running, 'false');
+    assert.equal(toggle.dataset.urgent, 'false');
+    assert.equal(liveHand(), 'rotate(30 12 13)');
+    await click('Show stopwatch');
 
     // Disabling the widget in the extension popup still removes the entire clock.
     await click('Hide stopwatch');

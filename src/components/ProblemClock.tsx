@@ -42,6 +42,7 @@ function ProblemClockToolbar({ problemKey }: { problemKey: string }) {
   const theme = useTheme();
   const { mode } = clock;
   const reading = problemClockReading(clock, now);
+  const urgent = mode === 'timer' && reading.seconds < 60;
   const showHours = mode === 'timer';
   const clockText = formatClockTime(reading.seconds, showHours);
   const modeLabel = MODE_LABELS[mode];
@@ -229,13 +230,16 @@ function ProblemClockToolbar({ problemKey }: { problemKey: string }) {
         aria-controls="cfpm-clock-controls"
         data-mode={mode}
         data-complete={reading.complete}
+        data-running={reading.running}
+        data-urgent={urgent}
+        style={collapsed ? { color: urgent ? theme.waBadgeText : theme.problemLink } : undefined}
         onClick={event => {
           if (!collapsed) event.currentTarget.focus();
           closeSettings();
           setCollapsed(value => !value);
         }}
       >
-        {collapsed ? <ClockModeIcon mode={mode} /> : (
+        {collapsed ? <ClockModeIcon mode={mode} elapsedSeconds={Math.floor(reading.elapsedMs / 1000)} /> : (
           <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
             <path d="m10 4-4 4 4 4" />
           </svg>

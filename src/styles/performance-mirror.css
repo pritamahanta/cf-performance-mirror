@@ -433,9 +433,21 @@
   color: var(--cfpm-clock-muted);
 }
 
-.cfpm-clock[data-collapsed="true"] .cfpm-clock-toggle[data-mode="timer"] { color: var(--cfpm-clock-timer-icon); }
-.cfpm-clock[data-collapsed="true"] .cfpm-clock-toggle[data-mode="stopwatch"] { color: var(--cfpm-clock-stopwatch-icon); }
-.cfpm-clock[data-collapsed="true"] .cfpm-clock-toggle[data-complete="true"] { color: var(--cfpm-clock-alert); }
+/* A paint-only pulse helps indicate that the collapsed clock is running.
+ * The hand itself uses the existing elapsed-time reading, not another timer. */
+.cfpm-clock[data-collapsed="true"] .cfpm-clock-toggle[data-running="true"] > svg {
+  animation: cfpm-clock-running-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes cfpm-clock-running-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .72; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cfpm-clock[data-collapsed="true"] .cfpm-clock-toggle[data-running="true"] > svg { animation: none; }
+  .cfpm-clock-live-hand { transform: none; }
+}
 
 .cfpm-clock-icon:disabled { opacity: .4; cursor: default; }
 .cfpm-clock .cfpm-clock-reset,
