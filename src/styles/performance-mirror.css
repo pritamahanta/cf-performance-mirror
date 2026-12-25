@@ -355,16 +355,20 @@
 /* Rows are <button>s, not <a>s: an a-scoped hover selector silently stops matching. */
 .cfpm-fsub-row:hover { opacity: 0.72; }
 
-.cfpm-clock-anchor { position: relative; }
+.cfpm-clock-anchor {
+  display: flex;
+  justify-content: flex-end;
+}
 
 #cfpm-problem-clock {
-  position: absolute;
-  inset-inline-end: 0;
-  top: 0;
+  position: relative;
   z-index: 2;
   width: max-content;
-  max-width: 100%;
+  padding-block-end: 8px;
 }
+
+/* Turning the widget off should leave no empty space above the statement. */
+#cfpm-problem-clock:empty { display: none; }
 
 .cfpm-clock {
   position: relative;
@@ -377,6 +381,34 @@
   line-height: 1.25;
   text-align: start;
   white-space: nowrap;
+}
+
+.cfpm-clock-reveal {
+  flex: 0 0 auto;
+  width: max-content;
+  max-width: var(--cfpm-clock-controls-width, 240px);
+  overflow: hidden;
+  opacity: 1;
+  transition: max-width 300ms cubic-bezier(.4, 0, .2, 1), opacity 220ms ease;
+}
+
+.cfpm-clock-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  width: max-content;
+  gap: 3px;
+  padding-inline-start: 3px;
+}
+
+.cfpm-clock[data-collapsed="true"] .cfpm-clock-reveal {
+  max-width: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cfpm-clock-reveal { transition: none; }
 }
 
 .cfpm-clock-time {
@@ -420,6 +452,8 @@
   outline: 2px solid var(--cfpm-clock-active-border);
   outline-offset: 1px;
 }
+
+.cfpm-clock .cfpm-clock-controls button:focus-visible { outline-offset: -2px; }
 
 .cfpm-clock .cfpm-clock-icon {
   display: grid;

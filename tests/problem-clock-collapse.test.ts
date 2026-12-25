@@ -48,7 +48,8 @@ test('clock collapses without changing timer progress, alarms or extension visib
   };
   const click = async (label: string) => { await act(async () => button(label).click()); };
   const toolbar = () => w.document.querySelector<HTMLElement>('.cfpm-clock')!;
-  const time = () => toolbar().querySelector<HTMLElement>(':scope > .cfpm-clock-time');
+  const controls = () => toolbar().querySelector<HTMLElement>('#cfpm-clock-controls')!;
+  const time = () => controls().querySelector<HTMLElement>('.cfpm-clock-time');
   const settings = () => w.document.querySelector<HTMLElement>('#cfpm-clock-settings')!;
   const tick = async (next: number) => {
     now = next;
@@ -58,14 +59,18 @@ test('clock collapses without changing timer progress, alarms or extension visib
   try {
     await act(async () => root.render(createElement(ProblemClock, { problemKey })));
     assert.ok(time());
-    assert.equal(toolbar().querySelectorAll(':scope > button').length, 4);
+    assert.equal(controls().querySelectorAll('button').length, 3);
     assert.equal(toolbar().style.display, 'inline-flex');
     assert.equal(toolbar().style.flexWrap, 'nowrap');
     assert.equal(toolbar().style.width, 'max-content');
     assert.deepEqual(
-      Array.from(toolbar().querySelectorAll(':scope > button, :scope > [role="timer"]')).map(el => el.getAttribute('aria-label')),
+      [button('Hide timer'), ...controls().querySelectorAll('button, [role="timer"]')].map(el => el.getAttribute('aria-label')),
       ['Hide timer', 'Start timer', 'Time remaining', 'Reset timer', 'Clock settings'],
     );
+    assert.equal(controls().hasAttribute('inert'), false);
+    assert.equal(controls().getAttribute('aria-hidden'), 'false');
+    const originalControls = controls();
+    const originalTime = time();
     await click('Start timer');
     const savedTimer = w.localStorage.getItem(key);
     assert.ok(savedTimer);
@@ -76,9 +81,11 @@ test('clock collapses without changing timer progress, alarms or extension visib
     const toggle = button('Hide timer');
     toggle.focus();
     await click('Hide timer');
-    assert.equal(time(), null);
-    assert.equal(settings(), null);
-    assert.equal(toolbar().querySelectorAll(':scope > button').length, 1);
+    assert.equal(controls(), originalControls);
+    assert.equal(time(), originalTime);
+    assert.equal(controls().hasAttribute('inert'), true);
+    assert.equal(controls().getAttribute('aria-hidden'), 'true');
+    assert.equal(settings().hidden, true);
     assert.equal(toolbar().style.width, 'max-content');
     assert.equal(button('Show timer'), toggle);
     assert.equal(w.document.activeElement, toggle);
@@ -90,11 +97,19 @@ test('clock collapses without changing timer progress, alarms or extension visib
     assert.equal(alerts.length, 1);
 
     await click('Show timer');
-    assert.ok(time());
-    assert.equal(toolbar().querySelectorAll(':scope > button').length, 4);
+    assert.equal(time(), originalTime);
+    assert.equal(controls().hasAttribute('inert'), false);
+    assert.equal(controls().getAttribute('aria-hidden'), 'false');
     assert.equal(settings().hidden, true);
     assert.equal(w.document.querySelector('[role="timer"]')?.textContent, '00:24:50');
     assert.ok(button('Pause timer'));
+    // Rapid reversal must not leave the toolbar hidden, inert or reset.
+    await click('Hide timer');
+    await click('Show timer');
+    assert.equal(controls(), originalControls);
+    assert.equal(controls().hasAttribute('inert'), false);
+    assert.equal(w.localStorage.getItem(key), savedTimer);
+    assert.equal(alerts.length, 1);
     await click('Hide timer');
     await tick(1501000);
     assert.match(toggle.title, /00:00:00/);

@@ -1,63 +1,21 @@
 export function mountProblemClockHost(): HTMLElement | null {
-  const statement = document.querySelector<HTMLElement>('.problem-statement');
-  const header = statement?.querySelector<HTMLElement>(':scope > .header');
-  if (!statement || !header) return null;
+  const existing = document.getElementById('cfpm-problem-clock');
+  if (existing) return existing;
 
-  // Codeforces compares the text of .ttypography against its stored statement.
-  // Keep the clock outside that subtree, even though it visually overlays the header.
+  const statement = document.querySelector<HTMLElement>('.problem-statement');
+  if (!statement?.querySelector(':scope > .header')) return null;
+
+  // Keep a dedicated in-flow row outside the native statement. Codeforces
+  // compares .ttypography text, and header overlays can collide with notices,
+  // multiline titles or content added after the initial page layout.
   const nativeRoot = statement.closest('.ttypography') ?? statement;
   const anchor = document.createElement('div');
   anchor.className = 'cfpm-clock-anchor';
   nativeRoot.before(anchor);
 
-  const rows = Array.from(header.querySelectorAll<HTMLElement>(
-    ':scope > .title, :scope > .time-limit, :scope > .memory-limit, :scope > .input-file, :scope > .output-file',
-  ));
   const host = document.createElement('div');
   host.id = 'cfpm-problem-clock';
-  // Measure the current toolbar, not a width left over from the expanded state.
-  host.style.width = 'max-content';
   anchor.append(host);
-
-  const range = document.createRange();
-  /* Prefer the title row, then use a free spot on an existing details row. */
-  const position = () => {
-    const bounds = header.getBoundingClientRect();
-    const toolbar = host.getBoundingClientRect();
-    if (toolbar.width === 0 || toolbar.height === 0) {
-      anchor.style.height = '0px';
-      return;
-    }
-    host.style.insetInlineEnd = `${anchor.getBoundingClientRect().right - bounds.right}px`;
-    const left = bounds.right - toolbar.width - 8;
-    const textBoxes = rows.flatMap(row => {
-      range.selectNodeContents(row);
-      return Array.from(range.getClientRects());
-    });
-    const topFor = (row: HTMLElement) => {
-      const box = row.getBoundingClientRect();
-      return Math.max(header.getBoundingClientRect().top, box.top + (box.height - toolbar.height) / 2);
-    };
-    const available = rows.find(row => {
-      const top = topFor(row);
-      return textBoxes.every(box => box.right <= left || box.bottom <= top || box.top >= top + toolbar.height);
-    });
-
-    if (!available) {
-      // No safe overlay on a narrow page: reserve space outside the statement.
-      anchor.style.height = `${toolbar.height + 8}px`;
-      host.style.top = '0px';
-      return;
-    }
-
-    anchor.style.height = '0px';
-    host.style.top = `${topFor(available) - anchor.getBoundingClientRect().top}px`;
-  };
-
-  const observer = new ResizeObserver(position);
-  observer.observe(header);
-  observer.observe(host);
-  observer.observe(anchor);
   return host;
 }
 

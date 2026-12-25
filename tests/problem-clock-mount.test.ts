@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 import { mountProblemClockHost } from '../src/content/mount.ts';
 
-test('clock stays outside Codeforces statement comparison, including on narrow layouts', () => {
+test('clock has its own in-flow row outside native problem text and notices', () => {
   const { window } = new JSDOM(`
     <div class="problemindexholder" problemindex="A" data-uuid="ps_test">
       <div class="diff-notifier"><a class="view-changes">View the changes.</a></div>
@@ -17,77 +18,49 @@ test('clock stays outside Codeforces statement comparison, including on narrow l
   `);
   const doc = window.document;
   const originalDocument = globalThis.document;
-  const originalObserver = globalThis.ResizeObserver;
-  let reposition: () => void = () => {};
   globalThis.document = doc;
-  globalThis.ResizeObserver = class {
-    constructor(callback: () => void) { reposition = callback; }
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  } as unknown as typeof ResizeObserver;
   try {
+    const style = doc.createElement('style');
+    style.textContent = readFileSync(new URL('../src/styles/performance-mirror.css', import.meta.url), 'utf8');
+    doc.head.append(style);
     const native = doc.querySelector('.ttypography')!;
     const originalMarkup = native.outerHTML;
     const originalText = native.textContent;
+    const notice = doc.querySelector('.diff-notifier')!;
     const host = mountProblemClockHost()!;
-    host.innerHTML = '<section>00:25:00 <button>Set</button></section>';
-    assert.equal(native.contains(host), false);
-    assert.equal(host.parentElement?.nextElementSibling, native);
-    assert.equal(native.outerHTML, originalMarkup);
-    assert.equal(native.textContent, originalText);
-
-    // jsdom does not perform layout, so supply deterministic rectangles.
     const anchor = host.parentElement!;
-    const header = native.querySelector('.header')!;
-    const row = native.querySelector('.title')!;
-    const rect = (x: number, y: number, w: number, h: number) =>
-      new window.DOMRect(x, y, w, h);
-    const headerTop = () => 120 + (parseFloat(anchor.style.height) || 0);
-    let textWidth = 60;
-    let toolbarWidth = 120;
-    let toolbarHeight = 24;
-    anchor.getBoundingClientRect = () => rect(20, 100, 500, parseFloat(anchor.style.height) || 0);
-    header.getBoundingClientRect = () => rect(30, headerTop(), 480, 30);
-    row.getBoundingClientRect = () => rect(30, headerTop(), 480, 30);
-    host.getBoundingClientRect = () => rect(390, 123, toolbarWidth, toolbarHeight);
-    window.Range.prototype.getClientRects = () => [rect(230, headerTop(), textWidth, 30)] as unknown as DOMRectList;
-
-    reposition();
-    assert.equal(anchor.style.height, '0px');
-    assert.equal(host.style.top, '23px');
-    assert.equal(host.style.insetInlineEnd, '10px');
-
-    textWidth = 250;
-    reposition();
-    assert.equal(anchor.style.height, '32px');
-    assert.equal(host.style.top, '0px');
+    assert.equal(mountProblemClockHost(), host);
+    assert.equal(native.contains(host), false);
+    assert.equal(anchor.nextElementSibling, native);
+    assert.equal(anchor.previousElementSibling, notice);
     assert.equal(native.outerHTML, originalMarkup);
-
-    textWidth = 60;
-    reposition();
-    assert.equal(anchor.style.height, '0px');
-    assert.equal(host.style.top, '23px');
-
-    textWidth = 250;
-    reposition();
-    assert.equal(anchor.style.height, '32px');
-    // A collapsed clock fits where the expanded toolbar needed a separate row.
-    textWidth = 230;
-    toolbarWidth = 26;
-    reposition();
-    assert.equal(anchor.style.height, '0px');
-    assert.equal(host.style.top, '23px');
-    toolbarWidth = 120;
-    reposition();
-    assert.equal(anchor.style.height, '32px');
-    toolbarWidth = toolbarHeight = 0;
-    reposition();
-    assert.equal(anchor.style.height, '0px');
     assert.equal(native.textContent, originalText);
+    assert.equal(window.getComputedStyle(host).display, 'none');
+
+    host.innerHTML = '<section>00:25:00 <button>Set</button></section>';
+    assert.equal(window.getComputedStyle(anchor).display, 'flex');
+    assert.equal(window.getComputedStyle(anchor).justifyContent, 'flex-end');
+    assert.equal(window.getComputedStyle(host).position, 'relative');
+    assert.notEqual(window.getComputedStyle(host).display, 'none');
+
+    // Native content can change after the timer mounts; no overlay coordinates
+    // or measurements are needed, even on a narrow problem column.
+    const holder = doc.querySelector<HTMLElement>('.problemindexholder')!;
+    holder.style.width = '200px';
+    native.querySelector('.title')!.textContent = 'A. ' + 'Very long title '.repeat(20);
+    notice.textContent = 'Statement changed. '.repeat(20);
+    const newNotice = doc.createElement('div');
+    newNotice.textContent = 'Another notice';
+    native.before(newNotice);
+    assert.equal(anchor.nextElementSibling, newNotice);
+    assert.equal(native.contains(host), false);
+    assert.equal(host.style.top, '');
+    assert.equal(host.style.insetInlineEnd, '');
+
+    host.replaceChildren();
+    assert.equal(window.getComputedStyle(host).display, 'none');
   } finally {
     globalThis.document = originalDocument;
-    globalThis.ResizeObserver = originalObserver;
     window.close();
   }
 });
