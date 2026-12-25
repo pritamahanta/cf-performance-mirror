@@ -3,7 +3,7 @@
   "name": "CF Performance Mirror",
   "short_name": "CF Mirror",
   "description": "Track Codeforces performance, personalise problem filters, time your practice, and view online friends and their submissions.",
-  "version": "1.0.18",
+  "version": "1.0.21",
   "permissions": [
     "alarms",
     "offscreen",
