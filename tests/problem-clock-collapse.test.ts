@@ -131,11 +131,19 @@ test('clock collapses without changing timer progress, alarms or extension visib
     assert.match(toggle.title, /00:01:00/);
     assert.equal(toggle.dataset.urgent, 'false');
     assert.equal(toggle.style.color, normalColor);
+    assert.equal(time()!.dataset.urgent, 'false');
+    assert.equal(time()!.style.color, '');
     await tick(1442000);
     assert.match(toggle.title, /00:00:59/);
     assert.equal(toggle.dataset.urgent, 'true');
     assert.notEqual(toggle.style.color, normalColor);
     const urgentColor = toggle.style.color;
+    assert.equal(time()!.dataset.urgent, 'true');
+    assert.equal(time()!.style.color, urgentColor);
+    await click('Show timer');
+    assert.equal(time()!.style.color, urgentColor);
+    assert.equal(time()!.textContent, '00:00:59');
+    await click('Hide timer');
     assert.equal(toggle.dataset.running, 'true');
     assert.equal(liveHand(), 'rotate(6 12 12)');
     await tick(1501000);
@@ -143,6 +151,7 @@ test('clock collapses without changing timer progress, alarms or extension visib
     assert.equal(toggle.dataset.complete, 'true');
     assert.equal(toggle.dataset.running, 'false');
     assert.equal(toggle.style.color, urgentColor);
+    assert.equal(time()!.style.color, urgentColor);
     assert.equal(w.document.querySelector('[role="status"]')?.textContent, 'Time’s up');
     assert.equal(alerts.length, 1);
     await click('Show timer');
@@ -160,6 +169,8 @@ test('clock collapses without changing timer progress, alarms or extension visib
     assert.equal(toggle.dataset.running, 'true');
     assert.equal(toggle.dataset.urgent, 'false');
     assert.equal(toggle.style.color, normalColor);
+    assert.equal(time()!.dataset.urgent, 'false');
+    assert.equal(time()!.style.color, '');
     assert.equal(liveHand(), 'rotate(30 12 13)');
     assert.equal(w.localStorage.getItem(key), savedStopwatch);
     assert.equal(alerts.length, alertCount);

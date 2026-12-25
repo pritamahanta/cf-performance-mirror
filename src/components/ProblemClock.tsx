@@ -287,7 +287,8 @@ function ProblemClockToolbar({ problemKey }: { problemKey: string }) {
             aria-label={mode === 'timer' ? 'Time remaining' : 'Elapsed time'}
             title={reading.complete ? 'Time’s up' : `${modeLabel} ${clockText}`}
             data-complete={reading.complete}
-            style={{ flex: '0 0 auto', minWidth: showHours ? 62 : 48, overflow: 'visible', textOverflow: 'clip' }}
+            data-urgent={urgent}
+            style={{ flex: '0 0 auto', minWidth: showHours ? 62 : 48, overflow: 'visible', textOverflow: 'clip', color: urgent ? theme.waBadgeText : undefined }}
           >
             {clockText}
           </span>
