@@ -107,32 +107,71 @@ export function mountProblemClockHost(): HTMLElement | null {
     const centerY = first.top + first.height / 2;
     const top = centerY - bar.height / 2;
     const bottom = centerY + bar.height / 2;
+    // Codeforces positions the secondary menu absolutely and shrink-wraps it
+    // to its tabs. Its right edge is not the right edge of the navigation row.
+    // The timer may extend outside that box because the outer menu has visible
+    // overflow (the inner UL's clipping does not apply to our sibling).
+    const menuStyle = view!.getComputedStyle(menu);
     const gap = 8;
-    // Prefer the problem column's right edge; if the links reach that far,
-    // try the full navigation width before adding a fallback row.
-    const right = [Math.min(bounds.right, frame.right), bounds.right].find(edge => {
-      const left = edge - expandedWidth;
-      return left >= bounds.left && !boxes.some(box =>
-        box.right + gap > left && box.left - gap < edge &&
-        box.bottom > top && box.top < bottom,
-      );
-    });
-    // A timer may be a little taller than the native link. Use its existing
-    // surrounding whitespace, but never spill into the next or prior section.
+
+    // Neighboring layout wrappers may cover the entire row even when they
+    // contain no visible content there. Check their actual text and controls,
+    // rather than rejecting a position based on the wrapper's rectangle.
     const nextElement = menu.nextElementSibling === anchor ? anchor.nextElementSibling : menu.nextElementSibling;
     const prevElement = menu.previousElementSibling;
-    if (nextElement) observe(nextElement);
-    if (prevElement) observe(prevElement);
-    const next = nextElement?.getBoundingClientRect();
-    const prev = prevElement?.getBoundingClientRect();
-    const menuStyle = view!.getComputedStyle(menu);
-    const clipped = /^(hidden|clip|auto|scroll)$/.test(menuStyle.overflowY) &&
-      (top < bounds.top || bottom > bounds.bottom);
+    const notice = anchor.previousElementSibling;
+    const collectNearby = (element: Element) => {
+      if (element === anchor || element === host || element === nativeRoot || element.contains(menu)) return;
+      const box = element.getBoundingClientRect();
+      if (box.width <= 0 || box.height <= 0) {
+        // An empty-sized wrapper may still contain absolutely positioned controls.
+        for (const child of element.children) collectNearby(child);
+        return;
+      }
+      if (box.bottom <= top || box.top >= bottom) return;
+      if (element.matches('a[href], button, input, select, textarea, label, img, svg, iframe, canvas, video, [role="button"], [role="link"]')) {
+        boxes.push(box);
+        return;
+      }
+      for (const child of element.childNodes) {
+        if (child.nodeType === 1) collectNearby(child as Element);
+        else if (child.nodeType === 3 && child.textContent?.trim()) {
+          range.selectNodeContents(child);
+          boxes.push(...Array.from(range.getClientRects()).filter(rect => rect.width > 0 && rect.height > 0));
+        }
+      }
+    };
+    for (const neighbor of new Set([nextElement, prevElement, notice])) {
+      if (neighbor) {
+        observe(neighbor);
+        watchChanges(neighbor);
+        collectNearby(neighbor);
+      }
+    }
+
+    const clips = (overflow: string) => /^(hidden|clip|auto|scroll)$/.test(overflow);
+    // Prefer the problem column's right edge, then try the outer menu's edge
+    // on layouts where the menu occupies the full page width.
+    const right = [frame.right, Math.max(frame.right, bounds.right)].find(edge => {
+      const left = edge - expandedWidth;
+      if (left < bounds.left || boxes.some(box =>
+        box.right + gap > left && box.left - gap < edge &&
+        box.bottom > top && box.top < bottom,
+      )) return false;
+      // Don't place an overlay where an ancestor would clip it.
+      for (let node: HTMLElement | null = menu; node && node !== document.body; node = node.parentElement) {
+        const style = view!.getComputedStyle(node);
+        if (!clips(style.overflowX) && !clips(style.overflowY)) continue;
+        const rect = node.getBoundingClientRect();
+        if ((clips(style.overflowX) && (left < rect.left || edge > rect.right)) ||
+            (clips(style.overflowY) && (top < rect.top || bottom > rect.bottom))) return false;
+      }
+      return true;
+    });
+
     // Subtract the temporary fallback row when deciding if the menu can be used.
     const frameTop = frame.top - anchor.getBoundingClientRect().height;
-    if (right === undefined || clipped || bottom > frameTop ||
-        (next && next.width > 0 && next.height > 0 && bottom > (nextElement === nativeRoot ? frameTop : next.top)) ||
-        (prev && prev.width > 0 && prev.height > 0 && top < prev.bottom)) {
+    if (right === undefined || bottom > frameTop) {
       fallback();
       return;
     }
@@ -156,12 +195,21 @@ export function mountProblemClockHost(): HTMLElement | null {
   view.addEventListener('resize', place);
   const changes = new view.MutationObserver(records => {
     if (records.some(record => !host.contains(record.target) &&
+      !anchor.contains(record.target) && !nativeRoot.contains(record.target) &&
       (record.type !== 'childList' || [...record.addedNodes, ...record.removedNodes].some(node => node !== host)))) {
       place();
     }
   });
-  changes.observe(menu, { childList: true, subtree: true, characterData: true, attributes: true,
-    attributeFilter: ['class', 'style', 'hidden'] });
+  const watched = new Set<Element>();
+  function watchChanges(element: Element) {
+    if (element === anchor || element === nativeRoot || watched.has(element)) return;
+    watched.add(element);
+    changes.observe(element, {
+      childList: true, subtree: true, characterData: true, attributes: true,
+      attributeFilter: ['class', 'style', 'hidden'],
+    });
+  }
+  watchChanges(menu);
   if (menu.parentElement) changes.observe(menu.parentElement, { childList: true });
   // Initial layout may precede React rendering; ResizeObserver will place
   // the toolbar once it is visible, including after a popup visibility change.
