@@ -63,10 +63,11 @@ function getProfileHandle():
 }
 
 function ensureStylesInjected(): void {
-  const styleId = 'cfpm-toggle-style';
+  const styleId = 'cfpm-toggle-style-v2';
   const style = document.querySelector<HTMLStyleElement>(`style#${styleId}`)
     ?? document.createElement('style');
-  // Older builds use the same style ID. Refresh it before mounting the current UI.
+  // Keep this layout revision separate from older running extension instances.
+  // Refresh only our current style node before mounting.
   if (style.textContent !== css) style.textContent = css;
   if (!style.isConnected) {
     style.id = styleId;

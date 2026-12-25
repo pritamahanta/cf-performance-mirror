@@ -11,10 +11,27 @@ export function mountProblemClockHost(): HTMLElement | null {
   const nativeRoot = statement.closest('.ttypography') ?? statement;
   const anchor = document.createElement('div');
   anchor.className = 'cfpm-clock-anchor';
+  Object.assign(anchor.style, {
+    display: 'flex',
+    justifyContent: 'flex-end',
+    alignItems: 'flex-start',
+    position: 'relative',
+    height: 'auto',
+  });
   nativeRoot.before(anchor);
 
   const host = document.createElement('div');
   host.id = 'cfpm-problem-clock';
+  // Older styles used an absolute overlay. Explicitly reset those coordinates
+  // so even a cached/duplicate stylesheet cannot remove this row from flow.
+  Object.assign(host.style, {
+    position: 'relative',
+    inset: 'auto',
+    insetInlineEnd: 'auto',
+    width: 'max-content',
+    paddingBlockEnd: '0px',
+    zIndex: '2',
+  });
   anchor.append(host);
   return host;
 }

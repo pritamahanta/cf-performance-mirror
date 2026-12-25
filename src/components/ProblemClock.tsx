@@ -204,6 +204,7 @@ function ProblemClockToolbar({ problemKey }: { problemKey: string }) {
     width: 'max-content',
     boxSizing: 'border-box',
     gap: 0,
+    marginBlockEnd: 8,
     '--cfpm-clock-bg': theme.bg,
     '--cfpm-clock-text': theme.text,
     '--cfpm-clock-border': theme.borderLight,
@@ -246,8 +247,27 @@ function ProblemClockToolbar({ problemKey }: { problemKey: string }) {
         className="cfpm-clock-reveal"
         inert={collapsed}
         aria-hidden={collapsed}
+        style={{
+          display: 'block',
+          flex: '0 0 auto',
+          width: 'max-content',
+          maxWidth: collapsed ? 0 : 'var(--cfpm-clock-controls-width, 240px)',
+          overflow: 'hidden',
+          opacity: collapsed ? 0 : 1,
+          pointerEvents: collapsed ? 'none' : 'auto',
+          transition: 'var(--cfpm-clock-transition, max-width 300ms cubic-bezier(.4, 0, .2, 1), opacity 220ms ease)',
+        }}
       >
-        <div ref={controlsRef} className="cfpm-clock-controls">
+        {/* Keep the row horizontal even if another extension injects older clock CSS. */}
+        <div ref={controlsRef} className="cfpm-clock-controls" style={{
+          display: 'flex',
+          flexDirection: 'row',
+          alignItems: 'center',
+          flexWrap: 'nowrap',
+          width: 'max-content',
+          gap: 3,
+          paddingInlineStart: 3,
+        }}>
           <button
             type="button"
             className="cfpm-clock-icon"

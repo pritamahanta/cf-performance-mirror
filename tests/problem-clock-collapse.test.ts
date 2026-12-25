@@ -63,6 +63,12 @@ test('clock collapses without changing timer progress, alarms or extension visib
     assert.equal(toolbar().style.display, 'inline-flex');
     assert.equal(toolbar().style.flexWrap, 'nowrap');
     assert.equal(toolbar().style.width, 'max-content');
+    const row = controls().querySelector<HTMLElement>('.cfpm-clock-controls')!;
+    // Regression: the nested controls must stay horizontal without the new stylesheet.
+    assert.equal(w.getComputedStyle(row).display, 'flex');
+    assert.equal(w.getComputedStyle(row).flexDirection, 'row');
+    assert.equal(w.getComputedStyle(row).flexWrap, 'nowrap');
+    assert.match(controls().style.transition, /300ms/);
     assert.deepEqual(
       [button('Hide timer'), ...controls().querySelectorAll('button, [role="timer"]')].map(el => el.getAttribute('aria-label')),
       ['Hide timer', 'Start timer', 'Time remaining', 'Reset timer', 'Clock settings'],
@@ -84,6 +90,8 @@ test('clock collapses without changing timer progress, alarms or extension visib
     assert.equal(controls(), originalControls);
     assert.equal(time(), originalTime);
     assert.equal(controls().hasAttribute('inert'), true);
+    assert.equal(parseFloat(controls().style.maxWidth), 0);
+    assert.equal(controls().style.opacity, '0');
     assert.equal(controls().getAttribute('aria-hidden'), 'true');
     assert.equal(settings().hidden, true);
     assert.equal(toolbar().style.width, 'max-content');
@@ -98,6 +106,8 @@ test('clock collapses without changing timer progress, alarms or extension visib
 
     await click('Show timer');
     assert.equal(time(), originalTime);
+    assert.match(controls().style.maxWidth, /--cfpm-clock-controls-width/);
+    assert.equal(controls().style.opacity, '1');
     assert.equal(controls().hasAttribute('inert'), false);
     assert.equal(controls().getAttribute('aria-hidden'), 'false');
     assert.equal(settings().hidden, true);

@@ -23,6 +23,10 @@ test('clock has its own in-flow row outside native problem text and notices', ()
     const style = doc.createElement('style');
     style.textContent = readFileSync(new URL('../src/styles/performance-mirror.css', import.meta.url), 'utf8');
     doc.head.append(style);
+    // Simulate an older extension injecting its overlay rules after ours.
+    const legacyStyle = doc.createElement('style');
+    legacyStyle.textContent = '.cfpm-clock-anchor { position: relative; height: 0; } #cfpm-problem-clock { position: absolute; top: 0; inset-inline-end: 0; width: max-content; }';
+    doc.head.append(legacyStyle);
     const native = doc.querySelector('.ttypography')!;
     const originalMarkup = native.outerHTML;
     const originalText = native.textContent;
@@ -54,8 +58,10 @@ test('clock has its own in-flow row outside native problem text and notices', ()
     native.before(newNotice);
     assert.equal(anchor.nextElementSibling, newNotice);
     assert.equal(native.contains(host), false);
-    assert.equal(host.style.top, '');
-    assert.equal(host.style.insetInlineEnd, '');
+    assert.equal(window.getComputedStyle(host).position, 'relative');
+    assert.equal(host.style.inset, 'auto');
+    assert.equal(host.style.insetInlineEnd, 'auto');
+    assert.equal(anchor.style.height, 'auto');
 
     host.replaceChildren();
     assert.equal(window.getComputedStyle(host).display, 'none');
