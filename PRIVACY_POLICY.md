@@ -18,7 +18,7 @@ submissions are saved locally in the extension's browser storage.
 The extension also caches the public contest list in `localStorage` for 15
 minutes and stores a timestamp there to coordinate API requests across tabs.
 The problem clock saves the selected mode, duration, and progress for each
-problem in the browser's `localStorage`.
+problem in the browser's `localStorage`. The clock's collapsed or expanded preference is also stored there.
 Countdown alerts save the problem key, page URL, and deadline in the extension's
 browser storage. The notification and chime run locally. Chrome asks for permission
 when you enable desktop timer alerts in the toolbar popup. Firefox stores the desktop alert preference locally.

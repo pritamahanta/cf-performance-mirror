@@ -12,7 +12,7 @@ import type { ProblemClockAction } from '../domain/problemClock';
 import { useWidgetVisibility } from '../hooks/useWidgetVisibility';
 import { useTheme } from '../hooks/useTheme';
 import { syncProblemClockAlert } from '../services/problemClockAlert';
-import { loadProblemClock, problemClockStorageKey, saveProblemClock } from '../services/problemClockStore';
+import { loadProblemClock, loadProblemClockCollapsed, problemClockStorageKey, saveProblemClock, saveProblemClockCollapsed } from '../services/problemClockStore';
 import { ClockModeIcon } from './ClockModeIcon';
 
 const MODE_LABELS = { timer: 'Timer', stopwatch: 'Stopwatch' } as const;
@@ -30,7 +30,7 @@ function ProblemClockToolbar({ problemKey }: { problemKey: string }) {
   const [now, setNow] = useState(Date.now);
   const [settingsOpen, setSettingsOpen] = useState(false);
   // Collapsing is presentation-only: keep this component and its clock effects mounted.
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(loadProblemClockCollapsed);
   const toolbarRef = useRef<HTMLElement>(null);
   const controlsRef = useRef<HTMLDivElement>(null);
   const settingsButton = useRef<HTMLButtonElement>(null);
@@ -236,7 +236,9 @@ function ProblemClockToolbar({ problemKey }: { problemKey: string }) {
         onClick={event => {
           if (!collapsed) event.currentTarget.focus();
           closeSettings();
-          setCollapsed(value => !value);
+          const next = !collapsed;
+          setCollapsed(next);
+          saveProblemClockCollapsed(next);
         }}
       >
         {collapsed ? <ClockModeIcon mode={mode} elapsedSeconds={Math.floor(reading.elapsedMs / 1000)} /> : (

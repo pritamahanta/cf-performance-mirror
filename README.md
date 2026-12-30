@@ -41,7 +41,7 @@ Click **CF Performance Mirror** in the browser toolbar or Extensions menu to tur
 
 ## Where it appears
 - The **Timings** menu item appears on Codeforces profile pages (URLs matching `https://codeforces.com/profile/*`).
-- Use the clock at the right of the problem header to start, pause, or reset it. Its settings let you choose Timer or Stopwatch and set the countdown in hours and minutes. Progress is saved per problem in the browser. Switching modes pauses the previous clock.
+- Use the clock at the right of the problem header to start, pause, or reset it. Its settings let you choose Timer or Stopwatch and set the countdown in hours and minutes. Progress is saved per problem in the browser. The last collapsed or expanded state is remembered on reload and when opening another problem. Switching modes pauses the previous clock.
 - The countdown plays a chime when it finishes while the browser is open. On Chrome, turn on **Desktop timer alerts** in the toolbar popup to also get a notification. Firefox requests notification access when installing the extension. Click a notification to return to the problem. Browser and operating system audio and notification settings apply.
 - The Online Friends panel, while turned on, appears site-wide on `codeforces.com` pages that have a sidebar, not only profile pages.
 - The Friends submissions box, while turned on, appears in the sidebar of problem pages only (`/problemset/problem/<contest>/<problem>` and `/contest/<id>/problem/<problem>` of regular contests; gym contests are skipped), directly above Online Friends.

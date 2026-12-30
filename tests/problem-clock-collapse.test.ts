@@ -4,7 +4,7 @@ import { JSDOM } from 'jsdom';
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ProblemClock } from '../src/components/ProblemClock.tsx';
-import { problemClockStorageKey } from '../src/services/problemClockStore.ts';
+import { problemClockStorageKey, PROBLEM_CLOCK_COLLAPSED_KEY } from '../src/services/problemClockStore.ts';
 
 test('clock collapses without changing timer progress, alarms or extension visibility', async () => {
   const dom = new JSDOM('<div id="host"></div>', {
@@ -59,6 +59,7 @@ test('clock collapses without changing timer progress, alarms or extension visib
   try {
     await act(async () => root.render(createElement(ProblemClock, { problemKey })));
     assert.ok(time());
+    assert.equal(w.localStorage.getItem(PROBLEM_CLOCK_COLLAPSED_KEY), null);
     assert.equal(controls().querySelectorAll('button').length, 3);
     assert.equal(toolbar().style.display, 'inline-flex');
     assert.equal(toolbar().style.flexWrap, 'nowrap');
@@ -96,6 +97,7 @@ test('clock collapses without changing timer progress, alarms or extension visib
     assert.equal(settings().hidden, true);
     assert.equal(toolbar().style.width, 'max-content');
     assert.equal(button('Show timer'), toggle);
+    assert.equal(w.localStorage.getItem(PROBLEM_CLOCK_COLLAPSED_KEY), 'true');
     assert.equal(w.document.activeElement, toggle);
     assert.equal(toggle.getAttribute('aria-expanded'), 'false');
     assert.equal(toggle.dataset.running, 'true');
@@ -112,6 +114,7 @@ test('clock collapses without changing timer progress, alarms or extension visib
 
     await click('Show timer');
     assert.equal(time(), originalTime);
+    assert.equal(w.localStorage.getItem(PROBLEM_CLOCK_COLLAPSED_KEY), 'false');
     assert.match(controls().style.maxWidth, /--cfpm-clock-controls-width/);
     assert.equal(controls().style.opacity, '1');
     assert.equal(controls().hasAttribute('inert'), false);
@@ -190,6 +193,67 @@ test('clock collapses without changing timer progress, alarms or extension visib
       for (const listener of listeners) listener({ 'cfpm:widget:problemClock': false }, 'local');
     });
     assert.equal(w.document.querySelector('.cfpm-clock'), null);
+    assert.equal(w.localStorage.getItem(PROBLEM_CLOCK_COLLAPSED_KEY), 'true');
+    const pausedClock = w.localStorage.getItem(key);
+    const pausedAlerts = alerts.length;
+
+    // Re-enabling/remounting must restore presentation, without starting
+    // the paused stopwatch or changing the saved clock state.
+    enabled = true;
+    await act(async () => {
+      for (const listener of listeners) listener({ 'cfpm:widget:problemClock': true }, 'local');
+    });
+    assert.equal(toolbar().dataset.collapsed, 'true');
+    assert.equal(button('Show stopwatch').dataset.running, 'false');
+    assert.match(button('Show stopwatch').title, /00:05/);
+    assert.equal(w.localStorage.getItem(key), pausedClock);
+    assert.equal(alerts.length, pausedAlerts);
+
+    // A new problem page uses the last presentation preference, not the
+    // previous problem's clock progress. Expanding also persists.
+    const otherProblem = 'contest/2123/B';
+    await act(async () => root.render(null));
+    await act(async () => root.render(createElement(ProblemClock, { problemKey: otherProblem })));
+    assert.equal(toolbar().dataset.collapsed, 'true');
+    assert.equal(button('Show timer').dataset.running, 'false');
+    assert.match(button('Show timer').title, /00:25:00/);
+    assert.equal(w.localStorage.getItem(problemClockStorageKey(otherProblem)), null);
+    await click('Show timer');
+    assert.equal(w.localStorage.getItem(PROBLEM_CLOCK_COLLAPSED_KEY), 'false');
+
+    await act(async () => root.render(null));
+    await act(async () => root.render(createElement(ProblemClock, { problemKey })));
+    assert.equal(toolbar().dataset.collapsed, 'false');
+    assert.ok(button('Resume stopwatch'));
+    assert.equal(time()?.textContent, '00:05');
+    assert.equal(w.localStorage.getItem(key), pausedClock);
+    assert.equal(alerts.length, pausedAlerts);
+
+    // A running countdown survives a reload while collapsed, including
+    // the existing deadline restoration performed by each page mount.
+    await act(async () => root.render(null));
+    await act(async () => root.render(createElement(ProblemClock, { problemKey: otherProblem })));
+    await click('Start timer');
+    const runningKey = problemClockStorageKey(otherProblem);
+    const runningState = w.localStorage.getItem(runningKey);
+    const runningAlert = alerts.at(-1);
+    const runningAlertCount = alerts.length;
+    assert.ok(runningState);
+    await click('Hide timer');
+    assert.equal(w.localStorage.getItem(runningKey), runningState);
+    assert.equal(alerts.length, runningAlertCount);
+    await act(async () => root.render(null));
+    now += 10_000;
+    await act(async () => root.render(createElement(ProblemClock, { problemKey: otherProblem })));
+    assert.equal(toolbar().dataset.collapsed, 'true');
+    assert.equal(button('Show timer').dataset.running, 'true');
+    assert.match(button('Show timer').title, /00:24:50/);
+    assert.equal(w.localStorage.getItem(runningKey), runningState);
+    assert.equal(alerts.length, runningAlertCount + 1);
+    assert.deepEqual(alerts.at(-1), runningAlert);
+    await click('Show timer');
+    assert.equal(time()?.textContent, '00:24:50');
+    assert.ok(button('Pause timer'));
   } finally {
     await act(async () => root.unmount());
     Date.now = originalNow;

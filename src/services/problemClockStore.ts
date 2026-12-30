@@ -11,6 +11,25 @@ export function loadProblemClockVisibility(): boolean {
   }
 }
 
+// A single presentation preference for newly opened problem pages.
+export const PROBLEM_CLOCK_COLLAPSED_KEY = 'cfpm_problem_clock_collapsed';
+
+export function loadProblemClockCollapsed(): boolean {
+  try {
+    return localStorage.getItem(PROBLEM_CLOCK_COLLAPSED_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function saveProblemClockCollapsed(collapsed: boolean): void {
+  try {
+    localStorage.setItem(PROBLEM_CLOCK_COLLAPSED_KEY, String(collapsed));
+  } catch {
+    // The clock remains interactive if site storage is blocked or full.
+  }
+}
+
 export function problemClockStorageKey(problemKey: string): string {
   return `cfpm_problem_clock_v1:${problemKey}`;
 }

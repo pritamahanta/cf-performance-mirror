@@ -117,7 +117,7 @@
     <h2>4. Data Storage</h2>
     <p>The Extension stores your UI preferences (selected division, time range, display options) using the browser's <code>localStorage</code> API.</p>
     <p>It also caches the public contest list in <code>localStorage</code> for 15 minutes and stores a timestamp there to coordinate API requests across tabs.</p>
-    <p>The problem clock saves the selected mode, duration, and progress for each problem in <code>localStorage</code>.</p>
+    <p>The problem clock saves the selected mode, duration, and progress for each problem in <code>localStorage</code>. The clock's collapsed or expanded preference is also stored there.</p>
     <p>The toolbar's visibility switches for Problemset Filters, Timings, Problem Clock, Online Friends, and Friends submissions are saved locally in the extension's browser storage.</p>
     <p>Countdown alerts save the problem key, page URL, and deadline in the extension's browser storage. The notification and chime run locally. Chrome asks for permission when you enable desktop timer alerts in the toolbar popup. Firefox stores the desktop alert preference locally.</p>
     <p>If you turn on the Online Friends panel, it also stores:</p>

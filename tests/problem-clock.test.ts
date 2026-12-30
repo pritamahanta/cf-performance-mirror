@@ -11,6 +11,9 @@ import {
 import {
   loadProblemClock,
   loadProblemClockVisibility,
+  loadProblemClockCollapsed,
+  saveProblemClockCollapsed,
+  PROBLEM_CLOCK_COLLAPSED_KEY,
   problemClockStorageKey,
   PROBLEM_CLOCK_VISIBILITY_KEY,
   saveProblemClock,
@@ -118,6 +121,45 @@ test('saved progress restores the running clock without leaking to other problem
     assert.equal(loadProblemClock(problemClockStorageKey('contest/2123/B')), null);
     values.set(key, '{"mode":"timer","durationSeconds":-5}');
     assert.equal(loadProblemClock(key), null);
+  } finally {
+    if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
+    else Reflect.deleteProperty(globalThis, 'localStorage');
+  }
+});
+
+test('clock presentation preference is separate from progress and falls back safely', () => {
+  const values = new Map<string, string>();
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  let blocked = false;
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key: string) => {
+        if (blocked) throw new Error('Storage blocked');
+        return values.get(key) ?? null;
+      },
+      setItem: (key: string, value: string) => {
+        if (blocked) throw new Error('Storage blocked');
+        values.set(key, value);
+      },
+    },
+  });
+  try {
+    assert.equal(loadProblemClockCollapsed(), false);
+    const key = problemClockStorageKey('contest/2123/A');
+    const state = updateProblemClock(createProblemClock(), { type: 'start', mode: 'timer' }, 1000);
+    assert.equal(saveProblemClock(key, state), true);
+    saveProblemClockCollapsed(true);
+    assert.equal(loadProblemClockCollapsed(), true);
+    assert.deepEqual(loadProblemClock(key), state);
+    assert.equal(loadProblemClockVisibility(), true);
+    saveProblemClockCollapsed(false);
+    assert.equal(loadProblemClockCollapsed(), false);
+    values.set(PROBLEM_CLOCK_COLLAPSED_KEY, 'invalid');
+    assert.equal(loadProblemClockCollapsed(), false);
+    blocked = true;
+    assert.equal(loadProblemClockCollapsed(), false);
+    assert.doesNotThrow(() => saveProblemClockCollapsed(true));
   } finally {
     if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
     else Reflect.deleteProperty(globalThis, 'localStorage');
