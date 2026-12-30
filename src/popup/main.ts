@@ -116,3 +116,43 @@ if (notificationSetting && notificationSwitch && api && (optional || required)) 
     }
   });
 }
+
+const soundSetting = document.querySelector<HTMLElement>('#timer-sound');
+const soundSwitch = soundSetting?.querySelector<HTMLInputElement>('input');
+const soundKey = 'cfpm:timer:sound';
+const soundStorage = api?.storage?.local;
+
+if (soundSetting && soundSwitch && soundStorage) {
+  let savedSound: boolean | undefined;
+  let soundBusy = false;
+  soundSetting.hidden = false;
+
+  // Keep this available when the clock widget is hidden: existing timers
+  // may still finish, and the user can mute them without showing the widget.
+  void soundStorage.get(soundKey).then(preferences => {
+    savedSound = preferences[soundKey] !== false;
+    soundSwitch.checked = savedSound;
+    soundSwitch.disabled = false;
+  }).catch(() => showStatus('Could not load timer sound settings.'));
+
+  soundSwitch.addEventListener('change', async () => {
+    if (savedSound === undefined || soundBusy) {
+      soundSwitch.checked = savedSound ?? false;
+      return;
+    }
+    const enable = soundSwitch.checked;
+    soundBusy = true;
+    soundSwitch.disabled = true;
+    showStatus('');
+    try {
+      await soundStorage.set({ [soundKey]: enable });
+      savedSound = enable;
+    } catch {
+      showStatus('Could not change timer sound. Try again.');
+    } finally {
+      soundSwitch.checked = savedSound;
+      soundBusy = false;
+      soundSwitch.disabled = false;
+    }
+  });
+}

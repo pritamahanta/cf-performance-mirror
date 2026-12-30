@@ -9,7 +9,10 @@ const html = readFileSync(new URL('../public/popup.html', import.meta.url), 'utf
 for (const firefox of [false, true]) {
   test(`toolbar controls are independent and desktop alerts are nested (${firefox ? 'Firefox' : 'Chrome'})`, async () => {
     const { window } = new JSDOM(html);
-    const values: Record<string, unknown> = {};
+    // Exercise the default on Chrome and a previously saved mute on Firefox.
+    const soundKey = 'cfpm:timer:sound';
+    const values: Record<string, unknown> = firefox ? { [soundKey]: false } : {};
+    let failSoundSave = false;
     const listeners = new Set<(changes: Record<string, unknown>, area: string) => void>();
     let permission = false;
     let permissionRequests = 0;
@@ -21,6 +24,7 @@ for (const firefox of [false, true]) {
             return Object.fromEntries((Array.isArray(keys) ? keys : [keys]).map(k => [k, values[k]]));
           },
           async set(update: Record<string, unknown>) {
+            if (failSoundSave && soundKey in update) throw Error('Storage unavailable');
             Object.assign(values, update);
             for (const listener of listeners) listener(update, 'local');
           },
@@ -47,6 +51,16 @@ for (const firefox of [false, true]) {
       const timings = input('timings');
       const clock = input('problemClock');
       const alerts = window.document.querySelector<HTMLInputElement>('#timer-notifications input')!;
+      const sound = window.document.querySelector<HTMLInputElement>('#timer-sound input')!;
+      const status = window.document.querySelector<HTMLElement>('#settings-status')!;
+      assert.equal(sound.disabled, false);
+      assert.equal(sound.checked, !firefox);
+      assert.ok(clock.closest('.clock-group')?.contains(sound));
+      if (!sound.checked) {
+        sound.click();
+        await setImmediate();
+        assert.equal(values[soundKey], true);
+      }
       assert.equal(filters.checked, true);
       assert.equal(timings.checked, true);
       assert.equal(clock.checked, true);
@@ -65,12 +79,18 @@ for (const firefox of [false, true]) {
       await setImmediate();
       assert.equal(alerts.disabled, true);
       assert.equal(alerts.checked, firefox);
+      assert.equal(sound.disabled, false);
+      sound.click(); // Existing countdowns can be muted when the widget is hidden.
+      await setImmediate();
+      assert.equal(sound.checked, false);
+      assert.equal(values[soundKey], false);
       alerts.click(); // Disabled child cannot change the permission or preference.
       assert.equal(permissionRequests, 0);
       assert.equal(values['cfpm:timer:desktopAlerts'], undefined);
       clock.click();
       await setImmediate();
       assert.equal(alerts.disabled, false);
+      assert.equal(sound.checked, false);
       alerts.click();
       await setImmediate();
       if (firefox) {
@@ -84,6 +104,24 @@ for (const firefox of [false, true]) {
       }
       alerts.click();
       await setImmediate();
+      assert.equal(alerts.checked, firefox);
+      assert.equal(sound.checked, false);
+      assert.equal(values[soundKey], false);
+      const requestsBefore = permissionRequests;
+      failSoundSave = true;
+      sound.click();
+      await setImmediate();
+      assert.equal(sound.disabled, false);
+      assert.equal(sound.checked, false);
+      assert.equal(values[soundKey], false);
+      assert.match(status.textContent ?? '', /Could not change timer sound/);
+      failSoundSave = false;
+      sound.click();
+      await setImmediate();
+      assert.equal(sound.checked, true);
+      assert.equal(values[soundKey], true);
+      assert.equal(status.hidden, true);
+      assert.equal(permissionRequests, requestsBefore);
       assert.equal(alerts.checked, firefox);
       assert.equal(filters.checked, false);
       assert.equal(timings.checked, false);

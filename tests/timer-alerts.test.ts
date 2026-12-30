@@ -281,3 +281,47 @@ test('Firefox desktop-alert preference can be turned off while preserving the ti
   assert.equal(browser.notifications.length, 1);
   assert.equal(browser.chimes.length, 2);
 });
+
+for (const firefox of [false, true]) {
+  test(`timer sound can be muted and restored during a countdown (${firefox ? 'Firefox' : 'Chrome'})`, async () => {
+    const browser = setup({ firefox });
+    const soundKey = 'cfpm:timer:sound';
+    const firstDeadline = initialTime + 60000;
+    assert.equal(await browser.sync(firstDeadline), true);
+    browser.storage.set(soundKey, false);
+    assert.equal(browser.scheduled.get(alarmName), firstDeadline);
+    await browser.advance(firstDeadline);
+    await browser.alarm();
+    await browser.alarm();
+    assert.equal(browser.notifications.length, 1);
+    assert.deepEqual(browser.chimes, []);
+    assert.deepEqual(browser.offscreenURLs, []);
+    assert.equal(browser.storage.has(alarmName), false);
+    assert.equal(browser.scheduled.has(alarmName), false);
+    await browser.click(browser.notifications[0].name);
+    assert.deepEqual(browser.openedURLs, [codeforcesURL]);
+
+    const secondDeadline = firstDeadline + 60000;
+    assert.equal(await browser.sync(secondDeadline), true);
+    browser.storage.set(soundKey, true);
+    await browser.advance(secondDeadline);
+    await browser.alarm();
+    assert.equal(browser.notifications.length, 2);
+    assert.deepEqual(browser.chimes, [firefox ? 'extension://cfpm/timer-chime.wav' : 'CFPM_PLAY_TIMER_CHIME']);
+    assert.equal(browser.storage.has(alarmName), false);
+  });
+
+  test(`muted countdowns stay silent on startup without desktop alerts (${firefox ? 'Firefox' : 'Chrome'})`, async () => {
+    const browser = setup({ firefox, notificationsAllowed: firefox });
+    browser.storage.set('cfpm:timer:sound', false);
+    if (firefox) browser.storage.set('cfpm:timer:desktopAlerts', false);
+    browser.storage.set(alarmName, initialTime - 1000);
+    await browser.restart();
+    assert.deepEqual(browser.notifications, []);
+    assert.deepEqual(browser.chimes, []);
+    assert.deepEqual(browser.offscreenURLs, []);
+    assert.equal(browser.storage.has(alarmName), false);
+    assert.equal(browser.scheduled.has(alarmName), false);
+    assert.equal(browser.storage.get('cfpm:timer:sound'), false);
+  });
+}

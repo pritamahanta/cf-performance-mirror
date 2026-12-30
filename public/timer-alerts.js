@@ -4,6 +4,7 @@
   const alarmPrefix = 'cfpm:timer-alert:';
   const notificationPrefix = 'cfpm:timer-done:';
   const desktopAlertsKey = 'cfpm:timer:desktopAlerts';
+  const soundKey = 'cfpm:timer:sound';
   const maxDurationMs = (99 * 60 + 59) * 60_000;
   const offscreenPage = 'timer-alert-audio.html';
   const shortTimers = new Map();
@@ -91,7 +92,10 @@
           priority: 1,
         });
       }),
-      playChime(),
+      Promise.resolve().then(async () => {
+        const preferences = await api.storage.local.get(soundKey);
+        if (preferences[soundKey] !== false) await playChime();
+      }),
     ]);
   }
 
