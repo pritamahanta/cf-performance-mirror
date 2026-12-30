@@ -40,18 +40,18 @@ export interface Theme {
   errFg: string;
 }
 
-function detectDarkMode(): boolean {
+function detectDarkMode(doc: Document): boolean {
   const hasDarkClass =
-    document.documentElement.classList.contains('dark') ||
-    document.documentElement.classList.contains('dark-mode') ||
-    document.body.classList.contains('dark') ||
-    document.body.classList.contains('dark-mode');
+    doc.documentElement.classList.contains('dark') ||
+    doc.documentElement.classList.contains('dark-mode') ||
+    doc.body.classList.contains('dark') ||
+    doc.body.classList.contains('dark-mode');
   if (hasDarkClass) return true;
   const containers = ['.info', '.datatable', '.roundbox', '#pageContent', '.second-level-menu-list', 'body'];
   for (const selector of containers) {
-    const container = document.querySelector(selector);
+    const container = doc.querySelector(selector);
     if (!container) continue;
-    const bg = window.getComputedStyle(container).backgroundColor;
+    const bg = doc.defaultView!.getComputedStyle(container).backgroundColor;
     if (bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent') {
       const rgb = bg.match(/\d+/g);
       if (rgb && rgb.length >= 3) {
@@ -63,36 +63,36 @@ function detectDarkMode(): boolean {
   return false;
 }
 
-function getBackground(): string {
+function getBackground(doc: Document, isDark: boolean): string {
   for (const selector of ['.info', '.roundbox', '#pageContent']) {
-    const element = document.querySelector(selector);
+    const element = doc.querySelector(selector);
     if (!element) continue;
-    const background = window.getComputedStyle(element).backgroundColor;
+    const background = doc.defaultView!.getComputedStyle(element).backgroundColor;
     if (background && background !== 'rgba(0, 0, 0, 0)' && background !== 'transparent') return background;
   }
-  const bodyBackground = window.getComputedStyle(document.body).backgroundColor;
+  const bodyBackground = doc.defaultView!.getComputedStyle(doc.body).backgroundColor;
   if (bodyBackground && bodyBackground !== 'rgba(0, 0, 0, 0)' && bodyBackground !== 'transparent') return bodyBackground;
-  return detectDarkMode() ? '#1a1a1a' : '#ffffff';
+  return isDark ? '#1a1a1a' : '#ffffff';
 }
 
-function getBorderColor(): string {
+function getBorderColor(doc: Document, isDark: boolean): string {
   for (const selector of ['.roundbox', '.info', '.datatable']) {
-    const element = document.querySelector(selector);
+    const element = doc.querySelector(selector);
     if (!element) continue;
-    const border = window.getComputedStyle(element).borderColor;
+    const border = doc.defaultView!.getComputedStyle(element).borderColor;
     if (border && border !== 'rgba(0, 0, 0, 0)' && border !== 'transparent') return border;
   }
-  return detectDarkMode() ? '#444' : '#d4d4d4';
+  return isDark ? '#444' : '#d4d4d4';
 }
 
-function getFontFamily(): string {
+function getFontFamily(doc: Document): string {
   for (const selector of ['.roundbox', '.info', '#pageContent']) {
-    const element = document.querySelector(selector);
+    const element = doc.querySelector(selector);
     if (!element) continue;
-    const fontFamily = window.getComputedStyle(element).fontFamily;
+    const fontFamily = doc.defaultView!.getComputedStyle(element).fontFamily;
     if (fontFamily) return fontFamily;
   }
-  const bodyFontFamily = window.getComputedStyle(document.body).fontFamily;
+  const bodyFontFamily = doc.defaultView!.getComputedStyle(doc.body).fontFamily;
   if (bodyFontFamily) return bodyFontFamily;
   /*
    * Verified against a live codeforces.com page's
@@ -102,18 +102,18 @@ function getFontFamily(): string {
   return 'Verdana, Arial, sans-serif';
 }
 
-export function createTheme(): Theme {
-  const isDark = detectDarkMode();
+export function createTheme(doc: Document = document): Theme {
+  const isDark = detectDarkMode(doc);
   const active = isDark
     ? { bg: '#323645', text: '#e8e8e8', border: '#6870a0' }
     : { bg: '#e2e6ef', text: '#1a1a2e', border: '#7a84a8' };
 
   return {
     isDark,
-    bg: getBackground(),
+    bg: getBackground(doc, isDark),
     text: isDark ? '#e8e8e8' : '#000000',
-    fontFamily: getFontFamily(),
-    border: getBorderColor(),
+    fontFamily: getFontFamily(doc),
+    border: getBorderColor(doc, isDark),
     borderLight: isDark ? '#3a3a3a' : '#e8e8e8',
     borderLighter: isDark ? '#2e2e2e' : '#f2f2f2',
     muted: isDark ? '#999' : '#777',
