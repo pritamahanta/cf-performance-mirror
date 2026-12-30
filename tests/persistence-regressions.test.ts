@@ -8,6 +8,11 @@ import type { Persistence, PersistedSnapshot } from '../src/services/onlineStore
 import { createBrowserPersistence, STORAGE_PREFIX } from '../src/services/onlineStore.ts';
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+async function waitFor(predicate: () => boolean, message: string) {
+  const deadline = Date.now() + 10_000;
+  while (!predicate() && Date.now() < deadline) await sleep(5);
+  assert.ok(predicate(), message);
+}
 const visible: Visibility = { isHidden: () => false, subscribe: () => () => {} };
 
 function snapshotOf(opts: { friends: string[]; online: string[]; checkedAt: number; updatedAt: number; lastCycleEndedAt: number; lastFullEndedAt: number; lastFullDurationMs: number }): PersistedSnapshot {
@@ -121,36 +126,52 @@ test('navigation: an interrupted full scan does not starve friends outside the o
   // whoever is already online (nobody, here).
   const friends = Array.from({ length: 300 }, (_, i) => 'f' + i);
   const { p } = fakePersistence(null, { held: false });
-  const { api, calls } = fakeApi(friends, new Set());
+  const firstApi = fakeApi(friends, new Set());
+  const originalCheck = firstApi.api.checkProfile;
+  firstApi.api.checkProfile = (handle, signal) => {
+    if (firstApi.calls.checks === 0) return originalCheck(handle, signal);
+    // Hold the next check open until navigation aborts it. The full scan
+    // must remain unfinished even when the test runner is under load.
+    return new Promise(resolve => {
+      if (signal.aborted) resolve('unknown');
+      else signal.addEventListener('abort', () => resolve('unknown'), { once: true });
+    });
+  };
 
-  // Round 1: starts a full scan, then the page is "navigated away"
-  // well before it can finish.
-  const first = new OnlineFriendsPoller(api, visible, { ...FAST, maxConcurrency: 3 }, p);
-  first.start();
-  await sleep(20);
-  first.stop();
-
-  const afterRound1 = calls.order.length;
-  assert.ok(afterRound1 > 0, 'the interrupted scan should have checked at least a few friends');
-  assert.ok(afterRound1 < friends.length, 'the full scan must not have finished - that is this test\'s premise');
-
-  // Round 2: the next page. The full scan just got interrupted, so
-  // it is on cooldown (resumeMinGapMs) and this can only run a quick
-  // cycle.
-  const second = new OnlineFriendsPoller(api, visible, { ...FAST, maxConcurrency: 3, quickColdBudget: 8 }, p);
-  second.start();
-
-  const deadline = Date.now() + 2000;
-  while (calls.order.length < afterRound1 + 8 && Date.now() < deadline) {
-    await sleep(5);
+  // Wait for a real partial snapshot, not a fixed delay after start.
+  const first = new OnlineFriendsPoller(firstApi.api, visible, {
+    ...FAST, maxConcurrency: 1, persistSaveGapMs: 0, poolRequestTimeoutMs: 0,
+  }, p);
+  try {
+    first.start();
+    await waitFor(() => {
+      const saved = p.load();
+      return Boolean(saved?.fullScanOpen && saved.tracker.entries.length > 0);
+    }, 'the interrupted scan should persist a partial result');
+  } finally {
+    first.stop();
   }
+  const partial = p.load()!;
+  assert.equal(partial.fullScanOpen, true);
+  assert.equal(partial.tracker.entries.length, 1);
 
-  second.stop();
-
-  assert.equal(
-    calls.order.length - afterRound1,
-    8,
-    `a quick cycle after an interrupted full scan checked ${calls.order.length - afterRound1} new friends, ` +
-      'expected exactly the 8-friend cold budget - this is what used to be 0 and starved the list forever',
-  );
+  // Run exactly one quick cycle. A long interval prevents the timer from
+  // starting another cycle before the assertions, even under load.
+  const nextApi = fakeApi(friends, new Set());
+  const second = new OnlineFriendsPoller(nextApi.api, visible, {
+    ...FAST, maxConcurrency: 3, quickColdBudget: 8,
+    intervalMs: 60_000, resumeMinGapMs: 60_000,
+  }, p);
+  try {
+    second.start();
+    await waitFor(() => (p.load()?.lastCycleEndedAt ?? 0) > partial.lastCycleEndedAt,
+      'the resumed quick cycle should finish');
+    assert.equal(nextApi.calls.friends, 0, 'a quick cycle should not restart the full scan');
+    assert.equal(nextApi.calls.order.length, 8, 'the quick cycle should check exactly the cold budget');
+    assert.equal(new Set(nextApi.calls.order).size, 8, 'the cold checks should be distinct');
+    assert.ok(nextApi.calls.order.every(handle => handle !== partial.tracker.entries[0][0]),
+      'the quick cycle should reach friends outside the previously checked group');
+  } finally {
+    second.stop();
+  }
 });

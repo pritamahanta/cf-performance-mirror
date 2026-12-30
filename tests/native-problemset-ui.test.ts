@@ -44,6 +44,15 @@ test('native filter UI updates one existing table and restores original rows', a
   nativeApply.getBoundingClientRect = () => new w.DOMRect(950, 100, 64, 19);
   const root = createRoot(host);
   const button = (label: string) => Array.from(w.document.querySelectorAll('#cfpm-ps-filter-panel button')).find(b => b.textContent === label)!;
+  // Wait for observable progress instead of assuming timers fire within 350ms
+  // when the other test files are running at the same time.
+  async function waitFor(predicate: () => boolean, message: string) {
+    const deadline = Date.now() + 20_000;
+    while (!predicate() && Date.now() < deadline) {
+      await act(async () => { await new Promise(r => setTimeout(r, 50)); });
+    }
+    assert.ok(predicate(), message);
+  }
   try {
     await act(async () => {root.render(createElement(ProblemsetEnhancements,{table,handle:'Example'}));});
     assert.ok(host.parentElement?.classList.contains('second-level-menu'));
@@ -63,14 +72,12 @@ test('native filter UI updates one existing table and restores original rows', a
     // is in flight must not start a duplicate or save an opt-in prematurely.
     await act(async () => {
       trigger.dispatchEvent(new w.MouseEvent('pointerover', { bubbles: true }));
-      await new Promise(r=>setTimeout(r,350));
     });
+    await waitFor(() => apiCalls.some(url => url.includes('/user.status')), 'hover should start prefetch');
     assert.equal(w.document.getElementById('cfpm-ps-filter-panel'),null);
-    assert.ok(apiCalls.some(url=>url.includes('/user.status')), 'hover should start prefetch');
     assert.equal(JSON.parse(w.sessionStorage.getItem('cfpm:problemset:filters:example')!).enabled,false);
     await act(async () => trigger.click());
-    for (let i=0;i<100 && !button('Apply');i++) await act(async () => {await new Promise(r=>setTimeout(r,100));});
-    assert.ok(button('Apply'));
+    await waitFor(() => Boolean(button('Apply')), 'filter controls should load');
     for (const method of ['/user.status','/user.rating','/contest.list','/problemset.problems']) {
       assert.equal(apiCalls.filter(url=>url.includes(method)).length,1,method);
     }
@@ -194,7 +201,7 @@ test('native filter UI updates one existing table and restores original rows', a
     assert.equal(errorDirection()?.textContent,'↓');
     const statusBeforeUntouched = w.document.querySelector<HTMLSelectElement>('#cfpm-ps-filter-panel select')!;
     await act(async () => {statusBeforeUntouched.value='untouched';statusBeforeUntouched.dispatchEvent(new w.Event('change',{bubbles:true}));});
-    for (const label of ['Submission activity','Submission period','Minimum wrong attempts','Show attempts beside names']) {
+    for (const label of ['Submission activity','Submission period','Minimum wrong attempts','Show attempts']) {
       assert.equal(control(label),undefined,label);
     }
     assert.ok(control('Include topics'));
@@ -266,7 +273,7 @@ test('native filter UI updates one existing table and restores original rows', a
     assert.equal(w.document.getElementById('native-next')?.hidden,true);
     await act(async () => trigger.click());
     assert.equal(scopeSelect()?.value,'contest');
-    const show = Array.from(w.document.querySelectorAll('#cfpm-ps-filter-panel label')).find(l => l.textContent?.includes('Show attempts beside names'))!.querySelector('input')!;
+    const show = Array.from(w.document.querySelectorAll('#cfpm-ps-filter-panel label')).find(l => l.textContent?.includes('Show attempts'))!.querySelector('input')!;
     await act(async () => show.click());
     await act(async () => button('Apply').click());
     assert.equal(table.rows[0].cells[3].textContent,'Rating');
@@ -288,7 +295,7 @@ test('native filter UI updates one existing table and restores original rows', a
     assert.equal(w.document.getElementById('native-next')?.hidden,false);
     assert.equal(table.classList.contains('cfpm-ps-hide-rating'),false);
     assert.equal(table.classList.contains('cfpm-ps-hide-solved-count'),false);
-    await act(async () => Array.from(w.document.querySelectorAll('#cfpm-ps-filter-panel label')).find(l => l.textContent?.includes('Show attempts beside names'))!.querySelector('input')!.click());
+    await act(async () => Array.from(w.document.querySelectorAll('#cfpm-ps-filter-panel label')).find(l => l.textContent?.includes('Show attempts'))!.querySelector('input')!.click());
     await act(async () => button('Apply').click());
     assert.equal(table.rows[1].cells.length,5);
     assert.equal(sidebar.innerHTML,sidebarMarkup);
