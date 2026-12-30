@@ -66,7 +66,12 @@ test('native filter UI updates one existing table and restores original rows', a
     const sidebar = w.document.getElementById('sidebar')!;
     const sidebarMarkup = sidebar.innerHTML;
     const trigger = host.querySelector<HTMLButtonElement>('.cfpm-ps-trigger')!;
+    const activeBadge = () => host.querySelector('.cfpm-ps-count');
+    const quickReset = () => host.querySelector<HTMLButtonElement>('.cfpm-ps-quick-reset');
     assert.equal(trigger.getAttribute('aria-expanded'),'false');
+    assert.equal(trigger.getAttribute('aria-label'),'Filters');
+    assert.equal(activeBadge(),null);
+    assert.equal(quickReset(),null);
     assert.equal(w.document.getElementById('cfpm-ps-filter-panel'),null);
     // Intending to open Filters starts the same load; clicking while it
     // is in flight must not start a duplicate or save an opt-in prematurely.
@@ -231,6 +236,9 @@ test('native filter UI updates one existing table and restores original rows', a
     assert.ok(table.classList.contains('cfpm-ps-hide-rating'));
     assert.ok(table.classList.contains('cfpm-ps-hide-solved-count'));
     assert.equal(table.rows[1].cells.length,5);
+    assert.equal(activeBadge()?.textContent,'4');
+    assert.equal(trigger.getAttribute('aria-label'),'Filters, 4 active');
+    assert.ok(quickReset());
     await act(async () => trigger.click());
     const statusAfterUntouched = w.document.querySelector<HTMLSelectElement>('#cfpm-ps-filter-panel select')!;
     await act(async () => {statusAfterUntouched.value='attempted';statusAfterUntouched.dispatchEvent(new w.Event('change',{bubbles:true}));});
@@ -295,6 +303,8 @@ test('native filter UI updates one existing table and restores original rows', a
     assert.equal(w.document.getElementById('native-next')?.hidden,false);
     assert.equal(table.classList.contains('cfpm-ps-hide-rating'),false);
     assert.equal(table.classList.contains('cfpm-ps-hide-solved-count'),false);
+    assert.equal(activeBadge(),null);
+    assert.equal(quickReset(),null);
     await act(async () => Array.from(w.document.querySelectorAll('#cfpm-ps-filter-panel label')).find(l => l.textContent?.includes('Show attempts'))!.querySelector('input')!.click());
     await act(async () => button('Apply').click());
     assert.equal(table.rows[1].cells.length,5);
@@ -314,10 +324,67 @@ test('native filter UI updates one existing table and restores original rows', a
     await selectValue('Status','attempted');
     const hideRating = control('Hide ratings') as HTMLInputElement;
     if (!hideRating.checked) await act(async () => hideRating.click());
+    const showAttempts = () => control('Show attempts') as HTMLInputElement;
+    if (!showAttempts().checked) await act(async () => showAttempts().click());
     await act(async () => button('Apply').click());
     assert.match(table.rows[1].textContent ?? '', /Archive B/);
     assert.equal(table.classList.contains('cfpm-ps-hide-rating'), true);
     assert.equal(w.document.getElementById('native-next')?.hidden, true);
+    assert.equal(activeBadge()?.textContent,'2');
+    assert.equal(trigger.getAttribute('aria-label'),'Filters, 2 active');
+    assert.equal(quickReset()?.disabled,false);
+
+    // Quick reset works without opening the dropdown, preserves the native
+    // filter settings and the applied Show attempts preference, and sends
+    // no additional API requests.
+    await act(async () => nativeHide.click());
+    assert.equal(nativeHide.checked,true);
+    const nativeUrl = w.location.href;
+    const beforeQuickReset = apiCalls.length;
+    await act(async () => quickReset()!.click());
+    assert.equal(w.document.getElementById('cfpm-ps-filter-panel'),null);
+    assert.equal(w.document.activeElement,trigger);
+    assert.equal(activeBadge(),null);
+    assert.equal(quickReset(),null);
+    assert.equal(table.rows[1],nativeRow);
+    assert.equal(w.document.getElementById('favorite'),favorite);
+    assert.equal(w.document.getElementById('native-next')?.hidden,false);
+    assert.equal(table.classList.contains('cfpm-ps-hide-rating'),false);
+    assert.equal(nativeHide.checked,true);
+    assert.equal(w.location.href,nativeUrl);
+    const resetSaved = JSON.parse(w.sessionStorage.getItem('cfpm:problemset:filters:example')!);
+    assert.equal(resetSaved.filters.status,'all');
+    assert.equal(resetSaved.filters.statusScope,'all');
+    assert.equal(resetSaved.filters.hideRating,false);
+    assert.equal(resetSaved.filters.showSubmissions,true);
+    assert.equal(apiCalls.length,beforeQuickReset);
+    await act(async () => nativeHide.click());
+
+    // Reapply, edit the draft without applying, and reset from the open
+    // panel. The badge must reflect applied settings, not the draft.
+    await act(async () => trigger.click());
+    await selectValue('Status','attempted');
+    await act(async () => (control('Hide ratings') as HTMLInputElement).click());
+    await act(async () => button('Apply').click());
+    await act(async () => trigger.click());
+    await selectValue('Status','all');
+    await act(async () => showAttempts().click());
+    assert.equal(showAttempts().checked,false);
+    assert.equal(activeBadge()?.textContent,'2');
+    await act(async () => quickReset()!.click());
+    assert.equal(w.document.getElementById('cfpm-ps-filter-panel'),null);
+    assert.equal(activeBadge(),null);
+    assert.equal(JSON.parse(w.sessionStorage.getItem('cfpm:problemset:filters:example')!).filters.showSubmissions,true);
+    assert.equal(apiCalls.length,beforeQuickReset);
+
+    // Leave real custom rows and a hidden column present for the original
+    // widget-unmount regression check below.
+    await act(async () => trigger.click());
+    await selectValue('Status','attempted');
+    await act(async () => (control('Hide ratings') as HTMLInputElement).click());
+    await act(async () => button('Apply').click());
+    assert.match(table.rows[1].textContent ?? '', /Archive B/);
+    assert.equal(table.classList.contains('cfpm-ps-hide-rating'),true);
     await act(async () => trigger.click());
     const savedBeforeDisable = w.sessionStorage.getItem('cfpm:problemset:filters:example');
     await act(async () => root.unmount());

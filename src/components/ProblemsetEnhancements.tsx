@@ -197,7 +197,7 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
     const reposition = () => {
       if (host) alignProblemsetHost(table, host);
       if (!open) return;
-      const rect = triggerRef.current?.getBoundingClientRect();
+      const rect = triggerRef.current?.closest('.cfpm-ps-trigger-group')?.getBoundingClientRect();
       if (!rect) return;
       const width = Math.min(312, window.innerWidth - 16);
       setPanelPosition({
@@ -357,6 +357,8 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
   const untouched = draft.status === 'untouched';
   const hideSolved = native.filters.status === 'unsolved';
   const showProgressBreakdown = draft.status === 'all' || draft.status === 'attempted';
+  // Count the settings cleared by Clear filters. Status and its scope
+  // are one selection; the separately retained Show attempts isn't counted.
   const activeCount = [filters.status !== 'all', filters.division !== 'all', !!filters.positions.trim(), filters.minErrors > 0, filters.include.length > 0, filters.ratingOrder !== 'off', filters.attemptOrder !== 'off', filters.hideRating, filters.hideSolvedCount, filters.source !== 'all', filters.months !== 'all'].filter(Boolean).length;
   const advancedCount = [draft.minErrors > 0, draft.include.length > 0, draft.ratingOrder !== 'off', draft.attemptOrder !== 'off', draft.hideRating, draft.hideSolvedCount, draft.source !== 'all', draft.months !== 'all'].filter(Boolean).length;
   function submissionCell(entry?: PersonalProblem) {
@@ -379,11 +381,13 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
 
   return <>
     <div className="cfpm-ps-toolbar" style={{ color: theme.text }}>
+      <div className="cfpm-ps-trigger-group" data-active={activeCount > 0}
+        style={{ color: theme.text, background: theme.btnBg, borderColor: theme.btnBorder }}>
       <button ref={triggerRef} type="button" className="cfpm-ps-trigger"
+        aria-label={activeCount > 0 ? `Filters, ${activeCount} active` : 'Filters'}
         aria-expanded={open} aria-controls="cfpm-ps-filter-panel"
         onPointerEnter={schedulePersonalPrefetch} onPointerLeave={cancelHoverPrefetch}
         onFocus={schedulePersonalPrefetch} onBlur={cancelHoverPrefetch}
-        style={{ color: theme.text, background: theme.btnBg, borderColor: theme.btnBorder }}
         onClick={() => {
           if (open) { setOpen(false); return; }
           setDraft(filters); setOpen(true);
@@ -393,9 +397,25 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
           }
         }}>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2" fill="currentColor"/><circle cx="15" cy="17" r="2" fill="currentColor"/></svg>
-        Filters{activeCount > 0 && <span className="cfpm-ps-count" style={{ background: theme.btnActiveBg, color: theme.btnActiveText }}>{activeCount}</span>}
-        <span aria-hidden="true">▾</span>
+        Filters{activeCount > 0 && <span className="cfpm-ps-count" aria-hidden="true" style={{ background: theme.btnActiveBg, color: theme.btnActiveText }}>{activeCount}</span>}
+        {activeCount === 0 && <span aria-hidden="true">▾</span>}
       </button>
+      {activeCount > 0 && <button type="button" className="cfpm-ps-quick-reset"
+        aria-label="Clear active CFPM filters"
+        title={loading ? 'Wait for filters to finish loading' : 'Clear active CFPM filters (keep Show attempts)'}
+        disabled={!handle || loading}
+        onClick={() => {
+          // Don't race an in-flight personal load, or apply unsaved draft changes.
+          if (loadingRef.current || !handle) return;
+          apply({ ...defaults, showSubmissions: filters.showSubmissions });
+          setOpen(false);
+          triggerRef.current?.focus();
+          // Focusing the trigger must not start another personal prefetch.
+          cancelHoverPrefetch();
+        }}>
+        <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg>
+      </button>}
+      </div>
       {open && createPortal(<div ref={panelRef} id="cfpm-ps-filter-panel" className="cfpm-ps-controls cfpm-ps-floating"
         style={{ color: theme.text, background: theme.bg, borderColor: theme.border, ...panelPosition }}>
         {!handle ? <small>Log in for personal submission filters.</small> : <>
