@@ -184,7 +184,7 @@ test('restored filters show cached problems during a slow refresh and keep them 
   const trigger = () => host.querySelector<HTMLButtonElement>('.cfpm-ps-trigger')!;
   const button = (label: string) => [...w.document.querySelectorAll<HTMLButtonElement>('#cfpm-ps-filter-panel button')].find(b => b.textContent === label)!;
   try {
-    saveProblemsetPreferences('Example', true, { ...DEFAULT_PERSONAL_FILTERS, status: 'attempted', hideRating: true, releaseOrder: 'asc' });
+    saveProblemsetPreferences('Example', true, { ...DEFAULT_PERSONAL_FILTERS, status: 'attempted', hideRating: true, hideSolvedCount: true, releaseOrder: 'asc' });
     await saveProblemsetSnapshot('Example', { savedAt: Date.now(), submissions: [submission(b, 1)], contests, archive: [a, b] });
     w.sessionStorage.clear();
     await act(async () => root.render(createElement(ProblemsetEnhancements, { table, handle: 'Example' })));
@@ -199,6 +199,8 @@ test('restored filters show cached problems during a slow refresh and keep them 
     await waitFor(() => Boolean(button('Retry refresh')), 'failed refresh exposes retry');
     assert.deepEqual(names(), ['Saved B']);
     assert.match(trigger().title, /Showing previous results/);
+    assert.ok(table.classList.contains('cfpm-ps-hide-rating'));
+    assert.ok(table.classList.contains('cfpm-ps-hide-solved-count'));
     fail = false;
     await act(async () => button('Retry refresh').click());
     await waitFor(() => requests === 2, 'retry should issue fresh history request');
@@ -218,6 +220,8 @@ test('restored filters show cached problems during a slow refresh and keep them 
     await waitFor(() => requests === 3, 'cold restore starts a request');
     assert.equal(table.rows[1], native);
     assert.match(trigger().title, /Restoring applied filters/);
+    assert.ok(table.classList.contains('cfpm-ps-hide-rating'));
+    assert.ok(table.classList.contains('cfpm-ps-hide-solved-count'));
     await act(async () => pending?.());
     await waitFor(() => names().includes('Saved B') && names().includes('Native A'), 'cold restore completes');
     assert.equal(table.classList.contains('cfpm-ps-hide-rating'), true);
@@ -343,6 +347,66 @@ test('position-only preference restores immediately without personal history and
   } finally {
     releaseHistory();
     await act(async () => root.unmount());
+    f.close();
+  }
+});
+
+
+test('rating and solved-count masks restore independently without history and survive failed loading', async () => {
+  const f = fixture();
+  const { w } = f;
+  const table = w.document.querySelector('table')!;
+  const host = w.document.getElementById('host')!;
+  const rating = table.querySelector<HTMLElement>('.ProblemRating')!;
+  const solved = table.querySelector<HTMLElement>('a[href*="/problemset/status/"]')!;
+  const style = w.document.createElement('style');
+  style.textContent = '.cfpm-ps-hide-rating .ProblemRating { visibility: hidden; } .cfpm-ps-hide-solved-count td a[href*="/problemset/status/"] { visibility: hidden; }';
+  w.document.head.append(style);
+  Object.defineProperty(w.document, 'visibilityState', { get: () => 'hidden' });
+  f.setGlobal('indexedDB', undefined);
+  let historyCalls = 0;
+  f.setGlobal('fetch', async (url: string) => {
+    if (url.includes('/user.status')) {
+      historyCalls++;
+      return new Response(JSON.stringify({ status: 'FAILED', comment: 'unavailable' }));
+    }
+    const result = url.includes('/contest.list') ? contests : { problems: [a, b], problemStatistics: [] };
+    return new Response(JSON.stringify({ status: 'OK', result }));
+  });
+  let root: ReturnType<typeof createRoot> | undefined;
+  const verify = (hideRating: boolean, hideSolvedCount: boolean) => {
+    assert.equal(w.getComputedStyle(rating).visibility, hideRating ? 'hidden' : 'visible');
+    assert.equal(w.getComputedStyle(solved).visibility, hideSolvedCount ? 'hidden' : 'visible');
+  };
+  try {
+    for (const [hideRating, hideSolvedCount] of [[true,false], [false,true], [true,true]]) {
+      saveProblemsetPreferences('example', true, { ...DEFAULT_PERSONAL_FILTERS, hideRating, hideSolvedCount });
+      root = createRoot(host);
+      await act(async () => root!.render(createElement(ProblemsetEnhancements, { table, handle: 'Example' })));
+      verify(hideRating, hideSolvedCount);
+      await act(async () => w.dispatchEvent(new w.PageTransitionEvent('pageshow', { persisted: true })));
+      assert.equal(historyCalls, 0);
+      if (hideRating && hideSolvedCount) break;
+      await act(async () => root!.unmount());
+      root = undefined;
+      verify(false,false);
+    }
+    await act(async () => host.querySelector<HTMLButtonElement>('.cfpm-ps-trigger')!.click());
+    verify(true,true);
+    const deadline = Date.now() + 20_000;
+    while (!w.document.querySelector('#cfpm-ps-filter-panel [role="alert"]') && Date.now() < deadline) {
+      await act(async () => { await new Promise(r => setTimeout(r,50)); });
+    }
+    assert.ok(w.document.querySelector('#cfpm-ps-filter-panel [role="alert"]'));
+    assert.ok(historyCalls > 0);
+    verify(true,true);
+    const clear = [...w.document.querySelectorAll<HTMLButtonElement>('#cfpm-ps-filter-panel button')].find(b => b.textContent === 'Clear filters')!;
+    await act(async () => clear.click());
+    verify(false,false);
+    assert.equal(readProblemsetPreferences('example').filters.hideRating,false);
+    assert.equal(readProblemsetPreferences('example').filters.hideSolvedCount,false);
+  } finally {
+    if (root) await act(async () => root!.unmount());
     f.close();
   }
 });

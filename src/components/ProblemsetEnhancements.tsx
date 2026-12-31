@@ -170,7 +170,7 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
   }
   useEffect(() => {
     if (!handle) return;
-    if (saved.enabled && (needsArchiveFilters(saved.filters) || saved.filters.showSubmissions || saved.filters.hideRating || saved.filters.hideSolvedCount)) {
+    if (saved.enabled && (needsArchiveFilters(saved.filters) || saved.filters.showSubmissions)) {
       void loadPersonal();
       return;
     }
@@ -189,7 +189,7 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
     // remounting React. Refresh on that return without removing its results.
     const onPageShow = (event: PageTransitionEvent) => {
       if (event.persisted && handle && optedIn.current &&
-          (needsArchiveFilters(filters) || filters.showSubmissions || filters.hideRating || filters.hideSolvedCount)) {
+          (needsArchiveFilters(filters) || filters.showSubmissions)) {
         void loadPersonal();
       }
     };
@@ -324,6 +324,13 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
     if (filters.hidePositions) return mountProblemsetPositionMask(table);
   }, [table, filters.hidePositions]);
 
+  // Display preferences must not wait for personal history or archive data.
+  useLayoutEffect(() => {
+    table.classList.toggle('cfpm-ps-hide-rating', filters.hideRating);
+    table.classList.toggle('cfpm-ps-hide-solved-count', filters.hideSolvedCount);
+    return () => table.classList.remove('cfpm-ps-hide-rating', 'cfpm-ps-hide-solved-count');
+  }, [table, filters.hideRating, filters.hideSolvedCount]);
+
   useLayoutEffect(() => {
     if (!data || !originals.length) return;
     const template = originals[0].row;
@@ -364,8 +371,6 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
       link.after(cell);
       return [{ cell, key }];
     });
-    table.classList.toggle('cfpm-ps-hide-rating', filters.hideRating);
-    table.classList.toggle('cfpm-ps-hide-solved-count', filters.hideSolvedCount);
     setCells(next);
     return () => {
       next.forEach(({ cell }) => cell.remove());
@@ -374,9 +379,8 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
         // Restore precise native row order and even native event handlers.
         for (const r of originals.slice().reverse()) r.parent.insertBefore(r.row, r.next?.parentNode === r.parent ? r.next : null);
       }
-      table.classList.remove('cfpm-ps-hide-rating', 'cfpm-ps-hide-solved-count');
     };
-  }, [data, table, originals, custom, matched, actualPage, native.hideUnsolvedTags, filters.hideRating, filters.hideSolvedCount, filters.showSubmissions, appliedConflict]);
+  }, [data, table, originals, custom, matched, actualPage, native.hideUnsolvedTags, filters.showSubmissions, appliedConflict]);
 
   useLayoutEffect(() => {
     if (!data || !custom) return;
@@ -408,7 +412,7 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
   // Count the settings cleared by Clear filters. Status and its scope
   // are one selection; the separately retained Show attempts isn't counted.
   const activeCount = [filters.status !== 'all', filters.division !== 'all', !!filters.positions.trim(), filters.minErrors > 0, filters.include.length > 0, filters.ratingOrder !== 'off', filters.attemptOrder !== 'off', filters.releaseOrder !== 'off', filters.hideRating, filters.hideSolvedCount, filters.hidePositions].filter(Boolean).length;
-  const hasApplied = activeCount - Number(filters.hidePositions) > 0 || filters.showSubmissions;
+  const hasApplied = custom || filters.showSubmissions;
   const restoring = !data && hasApplied && loading;
   const statusText = restoring ? 'Restoring applied filters; native problems are visible until ready.'
     : loading && data ? 'Updating results…'
