@@ -494,26 +494,43 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
                   <label>Include topics<select value="" title="Matches all selected topics" onChange={e => { if (e.target.value && !draft.include.includes(e.target.value)) change('include', [...draft.include, e.target.value]); }}><option value="">Add topic…</option>{ALL_CF_TAGS.filter(t => !draft.include.includes(t)).map(t => <option key={t}>{t}</option>)}</select></label>
                 </div>
                 {draft.include.length > 0 && <div>{draft.include.map(t => <button key={t} type="button" className="cfpm-ps-chip" onClick={() => change('include', draft.include.filter(x => x !== t))}>{t} ×</button>)}</div>}
-                {([
-                  { label: 'Sort by ratings', key: 'ratingOrder', initial: 'asc' },
-                  { label: 'Sort by wrong attempts', key: 'attemptOrder', initial: 'desc' },
-                  { label: 'Sort by release date', key: 'releaseOrder', initial: 'desc' },
-                ] as const).filter(option => !untouched || option.key !== 'attemptOrder').map(option => {
-                  const order = draft[option.key];
-                  const checked = order !== 'off';
-                  const ascending = order === 'asc';
-                  const direction = option.key === 'releaseOrder'
-                    ? ascending ? 'oldest to latest' : 'latest to oldest'
-                    : ascending ? 'low to high' : 'high to low';
-                  return <div key={option.key} className="cfpm-ps-sort-row">
-                    <label className="cfpm-ps-check" title={option.key === 'releaseOrder' ? 'Based on contest start time; unknown dates last' : undefined}><input type="checkbox" checked={checked}
-                      onChange={e => change(option.key, e.target.checked ? option.initial : 'off')} /> {option.label}</label>
-                    {checked && <button type="button" className="cfpm-ps-sort-direction"
-                      title={`${direction} — click to reverse`} aria-label={`${option.label}: ${direction}. Reverse order`}
-                      style={{ background: theme.btnBg, color: theme.text, borderColor: theme.btnBorder }}
-                      onClick={() => change(option.key, ascending ? 'desc' : 'asc')}>{ascending ? '↑' : '↓'}</button>}
-                  </div>;
-                })}
+                <div className="cfpm-ps-option-grid">
+                  <div className="cfpm-ps-option-group" role="group" aria-label="Sort by">
+                    <span className="cfpm-ps-option-heading">Sort by</span>
+                    {([
+                      { label: 'Ratings', accessibleLabel: 'Sort by ratings', key: 'ratingOrder', initial: 'asc' },
+                      { label: 'Wrong attempts', accessibleLabel: 'Sort by wrong attempts', key: 'attemptOrder', initial: 'desc' },
+                    ] as const).filter(option => !untouched || option.key !== 'attemptOrder').map(option => {
+                      const order = draft[option.key];
+                      const checked = order !== 'off';
+                      const ascending = order === 'asc';
+                      const direction = ascending ? 'low to high' : 'high to low';
+                      return <div key={option.key} className="cfpm-ps-sort-row">
+                        <label className="cfpm-ps-check"><input type="checkbox" aria-label={option.accessibleLabel} checked={checked}
+                          onChange={e => change(option.key, e.target.checked ? option.initial : 'off')} /><span>{option.label}</span></label>
+                        {checked && <button type="button" className="cfpm-ps-sort-direction"
+                          title={`${direction} — click to reverse`} aria-label={`${option.accessibleLabel}: ${direction}. Reverse order`}
+                          style={{ background: theme.btnBg, color: theme.text, borderColor: theme.btnBorder }}
+                          onClick={() => change(option.key, ascending ? 'desc' : 'asc')}>{ascending ? '↑' : '↓'}</button>}
+                      </div>;
+                    })}
+                    <label className="cfpm-ps-release-order">Release date
+                      <select aria-label="Sort by release date" value={draft.releaseOrder}
+                        title="Based on contest start time; unknown dates last"
+                        onChange={e => change('releaseOrder', e.target.value as SortDirection)}>
+                        <option value="off">Off</option>
+                        <option value="desc">Latest first</option>
+                        <option value="asc">Oldest first</option>
+                      </select>
+                    </label>
+                  </div>
+                  <div className="cfpm-ps-option-group" role="group" aria-label="Hide">
+                    <span className="cfpm-ps-option-heading">Hide</span>
+                    <label className="cfpm-ps-check" title="Hide problem positions while keeping contest numbers visible"><input type="checkbox" aria-label="Hide problem positions" checked={draft.hidePositions} onChange={e => change('hidePositions', e.target.checked)} /><span>Problem positions</span></label>
+                    <label className="cfpm-ps-check"><input type="checkbox" aria-label="Hide ratings" checked={draft.hideRating} onChange={e => change('hideRating', e.target.checked)} /><span>Ratings</span></label>
+                    <label className="cfpm-ps-check" title="Hide the number of users who solved each problem"><input type="checkbox" aria-label="Hide solved count" checked={draft.hideSolvedCount} onChange={e => change('hideSolvedCount', e.target.checked)} /><span>Solved count</span></label>
+                  </div>
+                </div>
                 {(() => {
                   const priority = [
                     draft.ratingOrder !== 'off' && 'Ratings',
@@ -522,9 +539,6 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
                   ].filter(Boolean);
                   return priority.length > 1 ? <small>Sort priority: {priority.join(' → ')}</small> : null;
                 })()}
-                <label className="cfpm-ps-check" title="Hide problem positions while keeping contest numbers visible"><input type="checkbox" checked={draft.hidePositions} onChange={e => change('hidePositions', e.target.checked)} /> Hide problem positions</label>
-                <label className="cfpm-ps-check"><input type="checkbox" checked={draft.hideRating} onChange={e => change('hideRating', e.target.checked)} /> Hide ratings</label>
-                <label className="cfpm-ps-check" title="Hide the number of users who solved each problem"><input type="checkbox" checked={draft.hideSolvedCount} onChange={e => change('hideSolvedCount', e.target.checked)} /> Hide solved count</label>
               </div>
             </details>
             {!untouched && <label className="cfpm-ps-check"><input type="checkbox" checked={draft.showSubmissions} onChange={e => change('showSubmissions', e.target.checked)} /> Show attempts</label>}

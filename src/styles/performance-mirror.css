@@ -522,9 +522,17 @@
 .cfpm-ps-controls button, .cfpm-ps-pagination button { font: inherit; cursor: pointer; }
 .cfpm-ps-controls button:disabled, .cfpm-ps-pagination button:disabled { cursor: default; }
 .cfpm-ps-controls .cfpm-ps-check { display: flex; align-items: center; gap: 6px; }
-/* Keep sorting consistent with the neighbouring checkbox options. */
-.cfpm-ps-sort-row { display: flex; align-items: center; gap: 6px; }
-.cfpm-ps-sort-direction { border: 1px solid; border-radius: 3px; min-width: 20px; height: 20px; padding: 0 4px; line-height: 1; }
+/* Two compact groups share the dropdown width, stacking only when narrow. */
+.cfpm-ps-option-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 128px), 1fr)); gap: 10px; align-items: start; min-width: 0; }
+.cfpm-ps-option-group { display: grid; gap: 4px; align-content: start; min-width: 0; }
+.cfpm-ps-option-heading { font-weight: 600; margin-bottom: 1px; }
+.cfpm-ps-option-group .cfpm-ps-check { min-width: 0; min-height: 20px; gap: 5px; }
+.cfpm-ps-option-group .cfpm-ps-check input { flex: 0 0 auto; margin: 0; }
+.cfpm-ps-option-group .cfpm-ps-check span { min-width: 0; overflow-wrap: anywhere; }
+.cfpm-ps-sort-row { display: flex; align-items: center; gap: 4px; min-width: 0; min-height: 20px; }
+.cfpm-ps-sort-row .cfpm-ps-check { flex: 1; }
+.cfpm-ps-sort-direction { flex: 0 0 auto; border: 1px solid; border-radius: 3px; min-width: 20px; height: 20px; padding: 0 4px; line-height: 1; }
+.cfpm-ps-release-order { min-width: 0; }
 .cfpm-ps-rating-range { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .cfpm-ps-chip { margin: 3px 3px 0 0; }
 /* Inline attempt counts use the existing Name cell; no extra table column. */
