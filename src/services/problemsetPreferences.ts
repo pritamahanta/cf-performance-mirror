@@ -4,7 +4,7 @@ export type PersonalFilters = Pick<ArchiveFilters, 'division' | 'positions' | 'm
 export const DEFAULT_PERSONAL_FILTERS: PersonalFilters = { status: 'all', statusScope: 'all', division: 'all', positions: '', minErrors: 0, include: [], ratingOrder: 'off', attemptOrder: 'off', hideRating: false, hideSolvedCount: false, hidePositions: false, showSubmissions: false, source: 'all', months: 'all' };
 type Preferences = { enabled: boolean; filters: PersonalFilters };
 
-function storageKey(handle: string) { return `cfpm:problemset:filters:${handle.toLowerCase()}`; }
+export function problemsetPreferencesKey(handle: string) { return `cfpm:problemset:filters:${handle.toLowerCase()}`; }
 
 type ParsedPreferences = Preferences & { updatedAt: number };
 
@@ -31,7 +31,7 @@ function parse(raw: string | null): ParsedPreferences | null {
 
 export function saveProblemsetPreferences(handle: string | null, enabled: boolean, filters: PersonalFilters) {
   if (!handle) return;
-  const key = storageKey(handle);
+  const key = problemsetPreferencesKey(handle);
   const value = JSON.stringify({ enabled, filters, updatedAt: Date.now() });
   try {
     localStorage.setItem(key, value);
@@ -45,7 +45,7 @@ export function saveProblemsetPreferences(handle: string | null, enabled: boolea
 export function readProblemsetPreferences(handle: string | null): Preferences {
   const fallback = { enabled: false, filters: DEFAULT_PERSONAL_FILTERS };
   if (!handle) return fallback;
-  const key = storageKey(handle);
+  const key = problemsetPreferencesKey(handle);
   let saved: ParsedPreferences | null = null;
   let legacy: ParsedPreferences | null = null;
   try { saved = parse(localStorage.getItem(key)); } catch { /* optional storage */ }

@@ -12,6 +12,7 @@ import { readLegacyWidgetVisibility } from '../hooks/useWidgetVisibility';
 import { problemClockKey } from '../domain/problemClock';
 import { migrateWidgetVisibility, watchWidgetVisibility } from '../services/widgetVisibility';
 import { createToggleableMount } from './toggleableMount';
+import { mountProblemTitleMask } from './problemTitleMask';
 
 import {
   mountFriendSubmissionsHost,
@@ -174,6 +175,9 @@ function installApp(): void {
 
   const problemset = findProblemsetTable(document, window.location.pathname);
   const handle = getProfileHandle();
+  const problemPage = parseProblemPage(window.location.pathname);
+  const titleMask = createToggleableMount(() =>
+    mountProblemTitleMask(document, getLoggedInHandle()));
 
   // Only instantiate these features when enabled. Unmounting restores the
   // native problemset rows/pagination and closes any open Timings dialog.
@@ -201,9 +205,10 @@ function installApp(): void {
       item.remove();
     };
   });
-  if (problemset || handle) {
+  if (problemset || handle || problemPage) {
     watchWidgetVisibility(visibility => {
       filters(visibility.problemsetFilters);
+      if (problemPage) titleMask(visibility.problemsetFilters);
       timings(visibility.timings);
     }, () => {}, readLegacyWidgetVisibility());
   }

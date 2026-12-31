@@ -259,10 +259,16 @@ test('position-only preference restores immediately without personal history and
     native.cells[0].classList.remove('id');
     await mount();
     verifyHidden();
+    // A native/theme rule or alternate URL must not reveal the ID.
+    id.setAttribute('href', '/contest/100/problem/A');
+    id.style.setProperty('visibility', 'visible', 'important');
+    assert.equal(w.getComputedStyle(id).opacity, '0');
+    assert.equal(w.getComputedStyle(name).opacity || '1', '1');
     await act(async () => w.dispatchEvent(new w.PageTransitionEvent('pageshow', { persisted: true })));
     assert.equal(calls, 0);
     await act(async () => host.querySelector<HTMLButtonElement>('.cfpm-ps-quick-reset')!.click());
     assert.equal(w.getComputedStyle(id).visibility, 'visible');
+    assert.equal(w.getComputedStyle(id).opacity || '1', '1');
     assert.equal(readProblemsetPreferences('Example').filters.hidePositions, false);
     assert.equal(host.querySelector('.cfpm-ps-quick-reset'), null);
     assert.equal(calls, 0);
