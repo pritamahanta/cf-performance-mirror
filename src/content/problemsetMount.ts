@@ -13,26 +13,99 @@ export function nativeProblemRows(table: HTMLTableElement): { row: HTMLTableRowE
   });
 }
 
+const POSITION_SUFFIX_CLASS = 'cfpm-ps-position-suffix';
+
+function problemIdSuffix(link: HTMLAnchorElement): { start: number; end: number } | null {
+  // Verify both the displayed ID and its destination before concealing text.
+  const path = /^\/(?:problemset\/problem\/(\d+)|contest\/(\d+)\/problem)\/([a-z][a-z0-9]*)\/?$/i.exec(link.pathname);
+  const label = /^(\s*)(\d+)([a-z][a-z0-9]*)(\s*)$/i.exec(link.textContent ?? '');
+  if (!path || !label || link.origin !== link.ownerDocument.location?.origin ||
+      label[2] !== (path[1] ?? path[2]) || label[3].toUpperCase() !== path[3].toUpperCase()) return null;
+  const start = label[1].length + label[2].length;
+  return { start, end: start + label[3].length };
+}
+
+function unwrapSuffixes(spans: HTMLElement[]): void {
+  for (const span of spans) span.replaceWith(...Array.from(span.childNodes));
+}
+
+function wrapPositionSuffix(link: HTMLAnchorElement, suffix: { start: number; end: number }): HTMLElement[] {
+  const doc = link.ownerDocument;
+  const walker = doc.createTreeWalker(link, 4 /* SHOW_TEXT */);
+  const segments: { node: Text; start: number; end: number }[] = [];
+  let offset = 0;
+  while (walker.nextNode()) {
+    const node = walker.currentNode as Text;
+    const start = Math.max(0, suffix.start - offset);
+    const end = Math.min(node.length, suffix.end - offset);
+    if (start < end) segments.push({ node, start, end });
+    offset += node.length;
+    if (offset >= suffix.end) break;
+  }
+  return segments.map(({ node, start, end }) => {
+    const span = doc.createElement('span');
+    span.className = POSITION_SUFFIX_CLASS;
+    const range = doc.createRange();
+    range.setStart(node, start);
+    range.setEnd(node, end);
+    // A single text-node range is safe even inside nested native markup.
+    // The original link and its complete textContent remain intact.
+    range.surroundContents(span);
+    return span;
+  });
+}
+
 /**
- * Own the position mask independently of the shared widget stylesheet.
- * A different extension instance can replace that shared style node.
- * Keep the ID cell dimensions and native links intact, even as rows change.
+ * Keep the contest number visible and conceal only the problem index.
+ * Own a separate stylesheet so a shared-style replacement cannot reveal
+ * the suffix. Reapply to native/archive rows inserted after mount.
  */
 export function mountProblemsetPositionMask(table: HTMLTableElement): () => void {
   const doc = table.ownerDocument;
   const style = doc.createElement('style');
   style.id = 'cfpm-problemset-position-mask';
   style.textContent = `
-    table.cfpm-ps-hide-positions > tbody > tr > td.id > *,
-    table.cfpm-ps-hide-positions > tbody > tr > td:first-child:not([colspan]) > * {
-      visibility: hidden !important;
-      opacity: 0 !important;
-      pointer-events: none !important;
+    table.cfpm-ps-hide-positions .${POSITION_SUFFIX_CLASS} {
+      display: none !important;
     }
   `;
   doc.head.append(style);
   table.classList.add('cfpm-ps-hide-positions');
+  const masked = new Map<HTMLAnchorElement, HTMLElement[]>();
+
+  function sync() {
+    const targets = new Map<HTMLAnchorElement, { start: number; end: number }>();
+    for (const row of Array.from(table.rows)) {
+      const cell = Array.from(row.cells).find(c => c.classList.contains('id')) ?? row.cells[0];
+      if (!cell || cell.tagName !== 'TD' || cell.colSpan !== 1) continue;
+      for (const link of Array.from(cell.querySelectorAll<HTMLAnchorElement>('a[href]'))) {
+        const suffix = problemIdSuffix(link);
+        if (suffix) { targets.set(link, suffix); break; }
+      }
+    }
+    // Rows can be detached and reused. Restore them before discarding
+    // references, and remask if a native script replaced the label.
+    for (const [link, spans] of masked) {
+      if (!targets.has(link) || spans.some(span => !link.contains(span))) {
+        unwrapSuffixes(spans);
+        masked.delete(link);
+      }
+    }
+    for (const [link, suffix] of targets) {
+      if (masked.has(link)) continue;
+      // A site-cloned row may already contain a copied mask span.
+      unwrapSuffixes(Array.from(link.querySelectorAll<HTMLElement>(`.${POSITION_SUFFIX_CLASS}`)));
+      masked.set(link, wrapPositionSuffix(link, suffix));
+    }
+  }
+
+  sync();
+  const observer = new doc.defaultView!.MutationObserver(sync);
+  observer.observe(table, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['href'] });
   return () => {
+    observer.disconnect();
+    for (const spans of masked.values()) unwrapSuffixes(spans);
+    masked.clear();
     table.classList.remove('cfpm-ps-hide-positions');
     style.remove();
   };

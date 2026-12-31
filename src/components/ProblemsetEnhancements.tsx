@@ -511,7 +511,7 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
                   </div>;
                 })}
                 {draft.ratingOrder !== 'off' && draft.attemptOrder !== 'off' && <small>Ratings first, then wrong attempts.</small>}
-                <label className="cfpm-ps-check" title="Hide problem IDs in the list and the position prefix in problem titles"><input type="checkbox" checked={draft.hidePositions} onChange={e => change('hidePositions', e.target.checked)} /> Hide problem positions</label>
+                <label className="cfpm-ps-check" title="Hide problem positions while keeping contest numbers visible"><input type="checkbox" checked={draft.hidePositions} onChange={e => change('hidePositions', e.target.checked)} /> Hide problem positions</label>
                 <label className="cfpm-ps-check"><input type="checkbox" checked={draft.hideRating} onChange={e => change('hideRating', e.target.checked)} /> Hide ratings</label>
                 <label className="cfpm-ps-check" title="Hide the number of users who solved each problem"><input type="checkbox" checked={draft.hideSolvedCount} onChange={e => change('hideSolvedCount', e.target.checked)} /> Hide solved count</label>
               </div>

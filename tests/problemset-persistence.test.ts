@@ -246,8 +246,12 @@ test('position-only preference restores immediately without personal history and
     assert.equal(native.cells.length, 4);
     assert.ok(getMask());
     assert.equal(style.textContent?.includes('cfpm-ps-hide-positions'), false);
-    assert.equal(w.getComputedStyle(id).visibility, 'hidden');
-    assert.equal(w.getComputedStyle(id).opacity, '0');
+    assert.equal(w.getComputedStyle(id).visibility, 'visible');
+    assert.equal(w.getComputedStyle(id).opacity || '1', '1');
+    assert.equal(id.textContent?.trim(), '100A');
+    const suffix = id.querySelector<HTMLElement>('.cfpm-ps-position-suffix')!;
+    assert.equal(suffix.textContent, 'A');
+    assert.equal(w.getComputedStyle(suffix).display, 'none');
     assert.equal(w.getComputedStyle(name).visibility, 'visible');
     assert.equal(name.getAttribute('href'), '/problemset/problem/100/A');
     assert.equal(host.querySelector('.cfpm-ps-count')?.textContent, '1');
@@ -262,6 +266,8 @@ test('position-only preference restores immediately without personal history and
     verifyHidden();
     await act(async () => root.unmount());
     assert.equal(getMask(), null);
+    assert.equal(id.querySelector('.cfpm-ps-position-suffix'), null);
+    assert.equal(id.textContent?.trim(), '100A');
     assert.equal(w.getComputedStyle(id).visibility, 'visible');
     assert.equal(readProblemsetPreferences('Example').filters.hidePositions, true);
     root = createRoot(host);
@@ -272,7 +278,7 @@ test('position-only preference restores immediately without personal history and
     // A native/theme rule or alternate URL must not reveal the ID.
     id.setAttribute('href', '/contest/100/problem/A');
     id.style.setProperty('visibility', 'visible', 'important');
-    assert.equal(w.getComputedStyle(id).opacity, '0');
+    assert.equal(w.getComputedStyle(id.querySelector<HTMLElement>('.cfpm-ps-position-suffix')!).display, 'none');
     assert.equal(w.getComputedStyle(name).opacity || '1', '1');
     await act(async () => w.dispatchEvent(new w.PageTransitionEvent('pageshow', { persisted: true })));
     assert.equal(calls, 0);
@@ -281,6 +287,8 @@ test('position-only preference restores immediately without personal history and
     assert.equal(w.getComputedStyle(id).opacity || '1', '1');
     assert.equal(readProblemsetPreferences('Example').filters.hidePositions, false);
     assert.equal(getMask(), null);
+    assert.equal(id.querySelector('.cfpm-ps-position-suffix'), null);
+    assert.equal(id.textContent?.trim(), '100A');
     assert.equal(host.querySelector('.cfpm-ps-quick-reset'), null);
     assert.equal(calls, 0);
   } finally {

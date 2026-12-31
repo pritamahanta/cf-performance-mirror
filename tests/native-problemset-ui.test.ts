@@ -334,7 +334,7 @@ test('native filter UI updates one existing table and restores original rows', a
     const hidePositions = () => control('Hide problem positions') as HTMLInputElement;
     assert.equal(hidePositions().checked, false);
     await act(async () => hidePositions().click());
-    assert.equal(w.getComputedStyle(idLink()).visibility, 'visible'); // Draft only.
+    assert.equal(idLink().querySelector('.cfpm-ps-position-suffix'), null); // Draft only.
     const showAttempts = () => control('Show attempts') as HTMLInputElement;
     if (!showAttempts().checked) await act(async () => showAttempts().click());
     await act(async () => button('Apply').click());
@@ -343,7 +343,11 @@ test('native filter UI updates one existing table and restores original rows', a
     assert.equal(w.document.getElementById('native-next')?.hidden, true);
     assert.equal(activeBadge()?.textContent,'3');
     assert.equal(trigger.getAttribute('aria-label'),'Filters, 3 active');
-    assert.equal(w.getComputedStyle(idLink()).visibility, 'hidden');
+    assert.equal(w.getComputedStyle(idLink()).visibility, 'visible');
+    assert.equal(idLink().textContent?.trim(), '200B');
+    const suffix = idLink().querySelector<HTMLElement>('.cfpm-ps-position-suffix')!;
+    assert.equal(suffix.textContent, 'B');
+    assert.equal(w.getComputedStyle(suffix).display, 'none');
     assert.equal(w.getComputedStyle(nameLink()).visibility, 'visible');
     assert.equal(nameLink().getAttribute('href'), '/problemset/problem/200/B');
     assert.equal(table.rows[1].cells.length, 5);
@@ -373,6 +377,7 @@ test('native filter UI updates one existing table and restores original rows', a
     assert.equal(resetSaved.filters.statusScope,'all');
     assert.equal(resetSaved.filters.hideRating,false);
     assert.equal(resetSaved.filters.hidePositions,false);
+    assert.equal(idLink().querySelector('.cfpm-ps-position-suffix'), null);
     assert.equal(w.getComputedStyle(idLink()).visibility, 'visible');
     assert.equal(resetSaved.filters.showSubmissions,true);
     assert.equal(apiCalls.length,beforeQuickReset);
@@ -404,7 +409,8 @@ test('native filter UI updates one existing table and restores original rows', a
     await act(async () => button('Apply').click());
     assert.match(table.rows[1].textContent ?? '', /Archive B/);
     assert.equal(table.classList.contains('cfpm-ps-hide-rating'),true);
-    assert.equal(w.getComputedStyle(idLink()).visibility, 'hidden');
+    assert.equal(w.getComputedStyle(idLink()).visibility, 'visible');
+    assert.equal(w.getComputedStyle(idLink().querySelector<HTMLElement>('.cfpm-ps-position-suffix')!).display, 'none');
     await act(async () => trigger.click());
     const savedBeforeDisable = w.localStorage.getItem('cfpm:problemset:filters:example');
     await act(async () => root.unmount());
@@ -413,6 +419,7 @@ test('native filter UI updates one existing table and restores original rows', a
     assert.equal(w.document.getElementById('native-next')?.hidden, false);
     assert.equal(table.classList.contains('cfpm-ps-hide-rating'), false);
     assert.equal(table.classList.contains('cfpm-ps-hide-positions'), false);
+    assert.equal(idLink().querySelector('.cfpm-ps-position-suffix'), null);
     assert.equal(w.getComputedStyle(idLink()).visibility, 'visible');
     assert.equal(w.document.getElementById('cfpm-ps-filter-panel'), null);
     assert.equal(w.document.querySelector('.cfpm-ps-attempt-host'), null);
