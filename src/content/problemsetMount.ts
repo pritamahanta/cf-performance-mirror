@@ -13,6 +13,31 @@ export function nativeProblemRows(table: HTMLTableElement): { row: HTMLTableRowE
   });
 }
 
+/**
+ * Own the position mask independently of the shared widget stylesheet.
+ * A different extension instance can replace that shared style node.
+ * Keep the ID cell dimensions and native links intact, even as rows change.
+ */
+export function mountProblemsetPositionMask(table: HTMLTableElement): () => void {
+  const doc = table.ownerDocument;
+  const style = doc.createElement('style');
+  style.id = 'cfpm-problemset-position-mask';
+  style.textContent = `
+    table.cfpm-ps-hide-positions > tbody > tr > td.id > *,
+    table.cfpm-ps-hide-positions > tbody > tr > td:first-child:not([colspan]) > * {
+      visibility: hidden !important;
+      opacity: 0 !important;
+      pointer-events: none !important;
+    }
+  `;
+  doc.head.append(style);
+  table.classList.add('cfpm-ps-hide-positions');
+  return () => {
+    table.classList.remove('cfpm-ps-hide-positions');
+    style.remove();
+  };
+}
+
 /* Align the filters with the native Problems / Submit navigation. */
 export function mountProblemsetHost(table: HTMLTableElement, doc = document): HTMLElement | null {
   if (doc.getElementById('cfpm-problemset') || !table.isConnected) return null;

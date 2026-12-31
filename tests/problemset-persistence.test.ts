@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -230,8 +229,12 @@ test('position-only preference restores immediately without personal history and
   const id = native.cells[0].querySelector('a')!;
   const name = native.cells[1].querySelector('a')!;
   const style = w.document.createElement('style');
-  style.textContent = readFileSync(new URL('../src/styles/performance-mirror.css', import.meta.url), 'utf8');
+  style.id = 'cfpm-toggle-style-v2';
+  // The reported live DOM had this style node but not the mask rule.
+  style.textContent = '.cfpm-ps-hide-rating .ProblemRating { visibility: hidden; }';
   w.document.head.append(style);
+  native.cells[0].className = 'id dark left';
+  const getMask = () => w.document.getElementById('cfpm-problemset-position-mask');
   // Do not run the unrelated public idle warm-up.
   Object.defineProperty(w.document, 'visibilityState', { get: () => 'hidden' });
   let calls = 0;
@@ -241,7 +244,10 @@ test('position-only preference restores immediately without personal history and
   const verifyHidden = () => {
     assert.equal(table.rows[1], native);
     assert.equal(native.cells.length, 4);
+    assert.ok(getMask());
+    assert.equal(style.textContent?.includes('cfpm-ps-hide-positions'), false);
     assert.equal(w.getComputedStyle(id).visibility, 'hidden');
+    assert.equal(w.getComputedStyle(id).opacity, '0');
     assert.equal(w.getComputedStyle(name).visibility, 'visible');
     assert.equal(name.getAttribute('href'), '/problemset/problem/100/A');
     assert.equal(host.querySelector('.cfpm-ps-count')?.textContent, '1');
@@ -251,7 +257,11 @@ test('position-only preference restores immediately without personal history and
     w.sessionStorage.clear();
     await mount();
     verifyHidden();
+    // Overwriting the shared style must not affect the independent mask.
+    style.textContent = 'a { color: blue; }';
+    verifyHidden();
     await act(async () => root.unmount());
+    assert.equal(getMask(), null);
     assert.equal(w.getComputedStyle(id).visibility, 'visible');
     assert.equal(readProblemsetPreferences('Example').filters.hidePositions, true);
     root = createRoot(host);
@@ -270,6 +280,7 @@ test('position-only preference restores immediately without personal history and
     assert.equal(w.getComputedStyle(id).visibility, 'visible');
     assert.equal(w.getComputedStyle(id).opacity || '1', '1');
     assert.equal(readProblemsetPreferences('Example').filters.hidePositions, false);
+    assert.equal(getMask(), null);
     assert.equal(host.querySelector('.cfpm-ps-quick-reset'), null);
     assert.equal(calls, 0);
   } finally {

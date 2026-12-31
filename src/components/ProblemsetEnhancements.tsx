@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { createPortal } from 'react-dom';
 import { ALL_CF_TAGS } from '../domain/friction';
 import { buildPersonalProblems, chooseUnsolved, DEFAULT_ARCHIVE_FILTERS, filterArchive, personalStatus, problemKey, readNativeArchiveFilters, matchesAttemptScope, type AttemptSource, type ArchiveFilters, type ArchiveProblem, type PersonalFilterStatus, type StatusScope, normalizePersonalFilterContext, invalidProblemPositions, problemPositionTokens, type SortDirection, personalFilterConflicts, practiceProgress, type PersonalProblem } from '../domain/problemset';
-import { makeArchiveRow, nativeProblemRows, nativeProblemNameLink, alignProblemsetHost, nativeApplyButtonStyle } from '../content/problemsetMount';
+import { makeArchiveRow, nativeProblemRows, nativeProblemNameLink, alignProblemsetHost, nativeApplyButtonStyle, mountProblemsetPositionMask } from '../content/problemsetMount';
 import { fetchContests, fetchProblemArchive, fetchUserSubmissions, fetchUserRating, UserFacingError } from '../services/codeforcesApi';
 import { useTheme } from '../hooks/useTheme';
 import { loadProblemArchive } from '../services/problemArchiveCache';
@@ -291,8 +291,7 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
   // This display-only preference can be restored without loading history.
   // Keep it applied to the table through native-row and archive-row swaps.
   useLayoutEffect(() => {
-    table.classList.toggle('cfpm-ps-hide-positions', filters.hidePositions);
-    return () => table.classList.remove('cfpm-ps-hide-positions');
+    if (filters.hidePositions) return mountProblemsetPositionMask(table);
   }, [table, filters.hidePositions]);
 
   useLayoutEffect(() => {
