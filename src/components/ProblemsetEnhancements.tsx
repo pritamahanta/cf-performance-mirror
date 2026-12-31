@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ALL_CF_TAGS } from '../domain/friction';
-import { buildPersonalProblems, chooseUnsolved, DEFAULT_ARCHIVE_FILTERS, filterArchive, personalStatus, problemKey, readNativeArchiveFilters, matchesAttemptScope, type AttemptSource, type ArchiveFilters, type ArchiveProblem, type PersonalFilterStatus, type StatusScope, normalizePersonalFilterContext, invalidProblemPositions, problemPositionTokens, type SortDirection, personalFilterConflicts, practiceProgress, type PersonalProblem } from '../domain/problemset';
+import { buildPersonalProblems, chooseUnsolved, DEFAULT_ARCHIVE_FILTERS, filterArchive, personalStatus, problemKey, readNativeArchiveFilters, type ArchiveFilters, type ArchiveProblem, type PersonalFilterStatus, type StatusScope, normalizePersonalFilterContext, invalidProblemPositions, problemPositionTokens, type SortDirection, personalFilterConflicts, practiceProgress, type PersonalProblem } from '../domain/problemset';
 import { makeArchiveRow, nativeProblemRows, nativeProblemNameLink, alignProblemsetHost, nativeApplyButtonStyle, mountProblemsetPositionMask } from '../content/problemsetMount';
-import { fetchContests, fetchProblemArchive, fetchUserSubmissions, fetchUserRating, UserFacingError } from '../services/codeforcesApi';
+import { fetchContests, fetchProblemArchive, fetchUserSubmissions, UserFacingError } from '../services/codeforcesApi';
 import { useTheme } from '../hooks/useTheme';
 import { loadProblemArchive } from '../services/problemArchiveCache';
 import { DEFAULT_PERSONAL_FILTERS as defaults, readProblemsetPreferences, saveProblemsetPreferences, type PersonalFilters } from '../services/problemsetPreferences';
@@ -40,14 +40,13 @@ const OPTION_LAYOUT_CSS = `
 const PAGE_SIZE = 50;
 const PERSONAL_PREFETCH_MAX_AGE = 30_000;
 const STATUS_LABEL = { untouched: 'Untouched', attempted: 'Attempted', solved: 'Solved', upsolved: 'Upsolved' };
-type Dataset = { personal: Map<string, PersonalProblem>; contests: Map<number, CodeforcesContest>; archive: ArchiveProblem[]; rated: Set<number> };
+type Dataset = { personal: Map<string, PersonalProblem>; contests: Map<number, CodeforcesContest>; archive: ArchiveProblem[] };
 type Popup = { anchor: HTMLElement; submissions: CodeforcesSubmission[] };
 type NativeCell = { cell: HTMLElement; key: string };
 
 function needsArchiveFilters(filters: PersonalFilters): boolean {
   return filters.status !== 'all' || filters.division !== 'all' || !!filters.positions.trim() ||
-    filters.minErrors > 0 || filters.include.length > 0 || filters.ratingOrder !== 'off' || filters.attemptOrder !== 'off' || filters.releaseOrder !== 'off' ||
-    filters.source !== 'all' || filters.months !== 'all';
+    filters.minErrors > 0 || filters.include.length > 0 || filters.ratingOrder !== 'off' || filters.attemptOrder !== 'off' || filters.releaseOrder !== 'off';
 }
 function checkboxByLabel(pattern: RegExp): boolean | undefined {
   const inputs = Array.from(document.querySelectorAll<HTMLInputElement>('#sidebar input[type=checkbox]'));
@@ -135,18 +134,17 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
         if (!mounted.current) return;
         if (cached) {
           const contests = new Map(cached.contests.map(c => [c.id, c]));
-          setData({ personal: buildPersonalProblems(cached.submissions, contests), contests, archive: cached.archive, rated: new Set(cached.rated) });
+          setData({ personal: buildPersonalProblems(cached.submissions, contests), contests, archive: cached.archive });
           setShowingCached(true);
         }
       }
-      const [submissions, contestList, archive, ratingHistory] = await Promise.all([
-        fetchUserSubmissions(handle), fetchContests(), publicArchive(), fetchUserRating(handle),
+      const [submissions, contestList, archive] = await Promise.all([
+        fetchUserSubmissions(handle), fetchContests(), publicArchive(),
       ]);
       if (!mounted.current) return;
       const contests = new Map(contestList.map(c => [c.id, c]));
-      const rated = ratingHistory.map(r => r.contestId);
-      const snapshot = { savedAt: startedAt, submissions, contests: contestList, archive, rated };
-      const dataset = { personal: buildPersonalProblems(submissions, contests), contests, archive, rated: new Set(rated) };
+      const snapshot = { savedAt: startedAt, submissions, contests: contestList, archive };
+      const dataset = { personal: buildPersonalProblems(submissions, contests), contests, archive };
       if (activateOnLoad.current) {
         closePopup();
         setData(dataset);
@@ -282,7 +280,7 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
     const applicable = normalizePersonalFilterContext(selection);
     // Native filters are intersected first; reuse this unsorted result for
     // both the applied table and the live preview in the dropdown.
-    return filterArchive(nativeMatches.filter(p => matchesAttemptScope(data.personal.get(problemKey(p.contestId, p.index)), data.contests, data.rated, applicable.source, applicable.months)), data.personal, data.contests, {
+    return filterArchive(nativeMatches, data.personal, data.contests, {
       ...DEFAULT_ARCHIVE_FILTERS, ...applicable,
       sort: applicable.ratingOrder !== 'off' ? `rating-${applicable.ratingOrder}`
         : applicable.attemptOrder !== 'off' ? `errors-${applicable.attemptOrder}`
@@ -404,7 +402,7 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
   const showProgressBreakdown = draft.status === 'all' || draft.status === 'attempted';
   // Count the settings cleared by Clear filters. Status and its scope
   // are one selection; the separately retained Show attempts isn't counted.
-  const activeCount = [filters.status !== 'all', filters.division !== 'all', !!filters.positions.trim(), filters.minErrors > 0, filters.include.length > 0, filters.ratingOrder !== 'off', filters.attemptOrder !== 'off', filters.releaseOrder !== 'off', filters.hideRating, filters.hideSolvedCount, filters.hidePositions, filters.source !== 'all', filters.months !== 'all'].filter(Boolean).length;
+  const activeCount = [filters.status !== 'all', filters.division !== 'all', !!filters.positions.trim(), filters.minErrors > 0, filters.include.length > 0, filters.ratingOrder !== 'off', filters.attemptOrder !== 'off', filters.releaseOrder !== 'off', filters.hideRating, filters.hideSolvedCount, filters.hidePositions].filter(Boolean).length;
   const hasApplied = activeCount - Number(filters.hidePositions) > 0 || filters.showSubmissions;
   const restoring = !data && hasApplied && loading;
   const statusText = restoring ? 'Restoring applied filters; native problems are visible until ready.'
@@ -412,7 +410,7 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
     : error && data ? 'Showing previous results. Open Filters to retry.'
     : error && hasApplied ? 'Could not restore filters. Open Filters to retry.'
     : '';
-  const advancedCount = [draft.minErrors > 0, draft.include.length > 0, draft.ratingOrder !== 'off', draft.attemptOrder !== 'off', draft.releaseOrder !== 'off', draft.hideRating, draft.hideSolvedCount, draft.hidePositions, draft.source !== 'all', draft.months !== 'all'].filter(Boolean).length;
+  const advancedCount = [draft.minErrors > 0, draft.include.length > 0, draft.ratingOrder !== 'off', draft.attemptOrder !== 'off', draft.releaseOrder !== 'off', draft.hideRating, draft.hideSolvedCount, draft.hidePositions].filter(Boolean).length;
   function submissionCell(entry?: PersonalProblem) {
     if (!entry) return null;
     const status = personalStatus(entry);
@@ -505,17 +503,6 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
             </div>
             <details className="cfpm-ps-section"><summary>More filters{advancedCount > 0 ? ` (${advancedCount})` : ''}</summary>
               <div className="cfpm-ps-section-content">
-                {!untouched && <>
-                  <div className="cfpm-ps-field-row">
-                    <label>Submission activity<select value={draft.source} onChange={e => change('source', e.target.value as AttemptSource)}>
-                      <option value="all">All activity</option><option value="contest">Original contest</option><option value="practice">Practice / virtual</option><option value="rated">Rated contests</option><option value="unrated">Unrated contests</option>
-                    </select></label>
-                    <label>Submission period<select value={draft.months} onChange={e => change('months', e.target.value)}>
-                      <option value="all">All time</option>{['1','3','6','12','24'].map(m => <option key={m} value={m}>Last {m} month{m === '1' ? '' : 's'}</option>)}
-                    </select></label>
-                  </div>
-                  <small>Activity and period select previously submitted problems; counts and status remain all-time.</small>
-                </>}
                 <div className="cfpm-ps-field-row">
                   {!untouched && <label>Minimum wrong attempts<input type="number" min={0} step={1} value={draft.minErrors} onChange={e => change('minErrors', Math.max(0, Math.floor(Number(e.target.value) || 0)))} /></label>}
                   <label>Include topics<select value="" title="Matches all selected topics" onChange={e => { if (e.target.value && !draft.include.includes(e.target.value)) change('include', [...draft.include, e.target.value]); }}><option value="">Add topic…</option>{ALL_CF_TAGS.filter(t => !draft.include.includes(t)).map(t => <option key={t}>{t}</option>)}</select></label>

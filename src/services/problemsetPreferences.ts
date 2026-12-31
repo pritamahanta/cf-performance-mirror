@@ -1,7 +1,7 @@
-import { normalizePersonalFilterContext, normalizePersonalSortOrders, normalizePersonalStatus, type ArchiveFilters, type AttemptSource, type PersonalFilterStatus, type SortDirection } from '../domain/problemset';
+import { normalizePersonalFilterContext, normalizePersonalSortOrders, normalizePersonalStatus, type ArchiveFilters, type PersonalFilterStatus, type SortDirection } from '../domain/problemset';
 
-export type PersonalFilters = Pick<ArchiveFilters, 'division' | 'positions' | 'minErrors' | 'include' | 'statusScope'> & { status: PersonalFilterStatus; ratingOrder: SortDirection; attemptOrder: SortDirection; releaseOrder: SortDirection; hideRating: boolean; hideSolvedCount: boolean; hidePositions: boolean; showSubmissions: boolean; source: AttemptSource; months: string };
-export const DEFAULT_PERSONAL_FILTERS: PersonalFilters = { status: 'all', statusScope: 'all', division: 'all', positions: '', minErrors: 0, include: [], ratingOrder: 'off', attemptOrder: 'off', releaseOrder: 'off', hideRating: false, hideSolvedCount: false, hidePositions: false, showSubmissions: false, source: 'all', months: 'all' };
+export type PersonalFilters = Pick<ArchiveFilters, 'division' | 'positions' | 'minErrors' | 'include' | 'statusScope'> & { status: PersonalFilterStatus; ratingOrder: SortDirection; attemptOrder: SortDirection; releaseOrder: SortDirection; hideRating: boolean; hideSolvedCount: boolean; hidePositions: boolean; showSubmissions: boolean };
+export const DEFAULT_PERSONAL_FILTERS: PersonalFilters = { status: 'all', statusScope: 'all', division: 'all', positions: '', minErrors: 0, include: [], ratingOrder: 'off', attemptOrder: 'off', releaseOrder: 'off', hideRating: false, hideSolvedCount: false, hidePositions: false, showSubmissions: false };
 type Preferences = { enabled: boolean; filters: PersonalFilters };
 
 export function problemsetPreferencesKey(handle: string) { return `cfpm:problemset:filters:${handle.toLowerCase()}`; }
@@ -21,8 +21,6 @@ function parse(raw: string | null): ParsedPreferences | null {
       minErrors: typeof p.minErrors === 'number' && Number.isFinite(p.minErrors) ? Math.max(0, Math.floor(p.minErrors)) : 0,
       include: Array.isArray(p.include) ? p.include.filter((tag: unknown) => typeof tag === 'string') : [],
       hideRating: p.hideRating === true, hideSolvedCount: p.hideSolvedCount === true, hidePositions: p.hidePositions === true, showSubmissions: p.showSubmissions === true,
-      source: ['all', 'contest', 'practice', 'rated', 'unrated'].includes(p.source) ? p.source : 'all',
-      months: ['all', '1', '3', '6', '12', '24'].includes(p.months) ? p.months : 'all',
       releaseOrder: p.releaseOrder === 'asc' || p.releaseOrder === 'desc' ? p.releaseOrder : 'off',
       ...normalizePersonalSortOrders(p.ratingOrder, p.attemptOrder, p.sort, p.errorsFirst),
       ...normalizePersonalStatus(p.status, p.statusScope),

@@ -70,30 +70,15 @@ export function isOriginalContestSubmission(s: CodeforcesSubmission, contest?: C
     s.creationTimeSeconds >= contest.startTimeSeconds && s.creationTimeSeconds <= contest.startTimeSeconds + contest.durationSeconds &&
     (!s.author?.participantType || ['CONTESTANT', 'OUT_OF_COMPETITION'].includes(s.author.participantType));
 }
-export type AttemptSource = 'all' | 'contest' | 'practice' | 'rated' | 'unrated';
-export function matchesAttemptScope(entry: PersonalProblem | undefined, contests: ReadonlyMap<number, CodeforcesContest>, rated: ReadonlySet<number>, source: AttemptSource, months: string, now = Date.now() / 1000): boolean {
-  if (source === 'all' && months === 'all') return true;
-  const cutoff = months === 'all' ? 0 : now - Number(months) * 30 * 86400;
-  return !!entry?.submissions.some(s => {
-    if (s.creationTimeSeconds < cutoff || s.creationTimeSeconds > now) return false;
-    const contestId = s.problem.contestId ?? 0;
-    const inContest = isOriginalContestSubmission(s, contests.get(contestId));
-    if (source === 'contest') return inContest;
-    if (source === 'practice') return !inContest;
-    if (source === 'rated') return inContest && rated.has(contestId);
-    if (source === 'unrated') return inContest && !rated.has(contestId);
-    return true;
-  });
-}
 /* The untouched state cannot have submission-based constraints. Keep this
  * invariant across changes, saved settings and application, not just the UI. */
 export function normalizePersonalFilterContext<T extends {
-  status: PersonalFilterStatus; statusScope: StatusScope; source: AttemptSource;
-  months: string; minErrors: number; ratingOrder: SortDirection; attemptOrder: SortDirection;
+  status: PersonalFilterStatus; statusScope: StatusScope;
+  minErrors: number; ratingOrder: SortDirection; attemptOrder: SortDirection;
 }>(filters: T): T {
   const normalized = { ...filters, ...normalizePersonalStatus(filters.status, filters.statusScope) };
   return normalized.status === 'untouched'
-    ? { ...normalized, source: 'all', months: 'all', minErrors: 0, attemptOrder: 'off' }
+    ? { ...normalized, minErrors: 0, attemptOrder: 'off' }
     : normalized;
 }
 

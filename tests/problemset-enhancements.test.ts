@@ -66,11 +66,11 @@ test('legacy status selections migrate to valid new options without hidden scope
 });
 
 test('untouched clears only incompatible submission filters and preserves display preferences', () => {
-  const saved = { status:'untouched' as const, statusScope:'contest' as const, source:'rated' as const, months:'3', minErrors:4, ratingOrder:'desc' as const, attemptOrder:'desc' as const, releaseOrder:'asc' as const, include:['dp'], showSubmissions:true };
+  const saved = { status:'untouched' as const, statusScope:'contest' as const, minErrors:4, ratingOrder:'desc' as const, attemptOrder:'desc' as const, releaseOrder:'asc' as const, include:['dp'], showSubmissions:true };
   assert.deepEqual(normalizePersonalFilterContext(saved), {
-    ...saved, statusScope:'all', source:'all', months:'all', minErrors:0, attemptOrder:'off',
+    ...saved, statusScope:'all', minErrors:0, attemptOrder:'off',
   });
-  const solved = {...saved,status:'solved' as const,statusScope:'practice' as const,source:'contest' as const};
+  const solved = {...saved,status:'solved' as const,statusScope:'practice' as const};
   assert.deepEqual(normalizePersonalFilterContext(solved),solved); // original attempt + outside solve is meaningful
 });
 
@@ -95,7 +95,7 @@ test('both rating and wrong-attempt sorts work in either direction, with stable 
   assert.equal(normalizePersonalSort(undefined,true),'errors-desc');
   assert.equal(normalizePersonalSort('rating-asc',true),'rating-asc');
   assert.equal(normalizePersonalSort(undefined,false),'default');
-  const base = {status:'untouched' as const,statusScope:'all' as const,source:'all' as const,months:'all',minErrors:0};
+  const base = {status:'untouched' as const,statusScope:'all' as const,minErrors:0};
   assert.deepEqual(normalizePersonalSortOrders(undefined,undefined,'rating-desc'),{ratingOrder:'desc',attemptOrder:'off'});
   assert.deepEqual(normalizePersonalSortOrders(undefined,undefined,'errors-asc'),{ratingOrder:'off',attemptOrder:'asc'});
   assert.deepEqual(normalizePersonalSortOrders('desc','asc','default'),{ratingOrder:'desc',attemptOrder:'asc'});
@@ -268,12 +268,13 @@ test('public archive is reused within TTL and refreshed after expiration', async
   dom.window.close();
 });
 
-test('activity and period filter only matching submissions with all-time personal statuses', async () => {
-  const { matchesAttemptScope } = await import('../src/domain/problemset.ts');
-  const rated = new Set([100]);
-  assert.equal(matchesAttemptScope(personal.get('100-C1'), contests, rated, 'rated', 'all', 6000), true);
-  assert.equal(matchesAttemptScope(personal.get('200-E'), contests, rated, 'contest', 'all', 6000), false);
-  assert.equal(matchesAttemptScope(personal.get('200-E'), contests, rated, 'practice', 'all', 6000), true);
-  assert.equal(matchesAttemptScope(personal.get('100-A'), contests, rated, 'all', '1', 4_000_000), false);
-  assert.equal(matchesAttemptScope(undefined, contests, rated, 'all', 'all', 6000), true);
+test('personal filters use all-time submissions and retain contest/practice scope', () => {
+  const old = buildPersonalProblems([
+    sub(100,archive[0],'WRONG_ANSWER',1500),
+    sub(101,archive[0],'OK',2500,'PRACTICE'),
+    sub(102,archive[3],'WRONG_ANSWER',3500),
+  ],contests);
+  assert.equal(old.get('100-A')?.errors,1);
+  assert.deepEqual(filterArchive(archive,old,contests,{...DEFAULT_ARCHIVE_FILTERS,status:'solved',statusScope:'practice'}).map(p=>p.index),['A']);
+  assert.deepEqual(filterArchive(archive,old,contests,{...DEFAULT_ARCHIVE_FILTERS,status:'attempted-unsolved',statusScope:'contest'}).map(p=>p.index),['E']);
 });

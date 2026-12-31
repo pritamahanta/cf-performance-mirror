@@ -76,12 +76,14 @@ const submission = (problem: typeof a, id: number) => ({ id, problem, contestId:
 test('preferences persist across tabs, migrate the old key, isolate accounts and handle malformed values', () => {
   const f = fixture();
   try {
-    f.w.sessionStorage.setItem(key, JSON.stringify({ enabled: true, filters: { status: 'pending', sort: 'rating-desc', exclude: ['dp'], positions: 12, hideRating: 'yes' } }));
+    f.w.sessionStorage.setItem(key, JSON.stringify({ enabled: true, filters: { status: 'pending', sort: 'rating-desc', exclude: ['dp'], positions: 12, hideRating: 'yes', source:'rated', months:'1' } }));
     const migrated = readProblemsetPreferences('Example');
     assert.equal(migrated.filters.status, 'attempted-unsolved');
     assert.equal(migrated.filters.statusScope, 'contest');
     assert.equal(migrated.filters.ratingOrder, 'desc');
     assert.equal(migrated.filters.releaseOrder, 'off');
+    assert.equal('source' in migrated.filters, false);
+    assert.equal('months' in migrated.filters, false);
     assert.equal(migrated.filters.positions, '');
     assert.equal(migrated.filters.hideRating, false);
     assert.equal(migrated.filters.hidePositions, false);
@@ -97,6 +99,14 @@ test('preferences persist across tabs, migrate the old key, isolate accounts and
     }
     f.w.localStorage.setItem(key, JSON.stringify({ enabled:true, filters:{releaseOrder:'invalid'} }));
     assert.equal(readProblemsetPreferences('Example').filters.releaseOrder, 'off');
+    // Legacy durable preferences must not leave an invisible restriction.
+    f.w.localStorage.setItem(key, JSON.stringify({enabled:true,filters:{source:'unrated',months:'1',releaseOrder:'desc',hidePositions:true}}));
+    const updated = readProblemsetPreferences('example');
+    assert.deepEqual(updated.filters, {...DEFAULT_PERSONAL_FILTERS,releaseOrder:'desc',hidePositions:true});
+    saveProblemsetPreferences('example', true, updated.filters);
+    const stored = JSON.parse(f.w.localStorage.getItem(key)!);
+    assert.equal('source' in stored.filters,false);
+    assert.equal('months' in stored.filters,false);
     saveProblemsetPreferences('example', true, DEFAULT_PERSONAL_FILTERS);
     assert.deepEqual(readProblemsetPreferences('Example').filters, DEFAULT_PERSONAL_FILTERS);
     // An old tab cannot override newer durable settings on reopen.
@@ -111,7 +121,7 @@ test('preferences persist across tabs, migrate the old key, isolate accounts and
 test('snapshot is bounded to one account and locale, rejects stale or malformed data and tolerates blocked storage', async () => {
   const f = fixture();
   try {
-    const snapshot = { savedAt: Date.now(), submissions: [submission(b, 1)], contests, archive: [a, b], rated: [] };
+    const snapshot = { savedAt: Date.now(), submissions: [submission(b, 1)], contests, archive: [a, b] };
     await saveProblemsetSnapshot('Example', snapshot);
     assert.equal((await readProblemsetSnapshot('example'))?.submissions[0].id, 1);
     assert.equal(await readProblemsetSnapshot('other'), null);
@@ -120,6 +130,13 @@ test('snapshot is bounded to one account and locale, rejects stale or malformed 
     f.w.document.documentElement.lang = '';
     const records = f.idb.databases.get('cfpm-problemset-snapshot-v1')!;
     const entry = records.get('latest') as any;
+    assert.equal('rated' in entry,false);
+    // Accept previous-release cache records while dropping the now-unused IDs.
+    records.set('latest', {...entry,rated:[100]});
+    const oldSnapshot = await readProblemsetSnapshot('example');
+    assert.ok(oldSnapshot);
+    assert.equal('rated' in oldSnapshot,false);
+    assert.equal(oldSnapshot.submissions[0].id,1);
     records.set('latest', { ...entry, savedAt: Date.now() - SNAPSHOT_MAX_AGE });
     assert.equal(await readProblemsetSnapshot('example'), null);
     records.set('latest', { ...entry, archive: [null] });
@@ -151,8 +168,7 @@ test('restored filters show cached problems during a slow refresh and keep them 
       await new Promise<void>(resolve => { pending = resolve; });
       if (fail) return new Response(JSON.stringify({ status: 'FAILED', comment: 'unavailable' }));
       result = [submission(b, 1), submission(a, 2)];
-    } else if (url.includes('/user.rating')) result = [];
-    else if (url.includes('/contest.list')) result = contests;
+    } else if (url.includes('/contest.list')) result = contests;
     else if (url.includes('/problemset.problems')) result = { problems: [a, b], problemStatistics: [] };
     else throw Error(url);
     return new Response(JSON.stringify({ status: 'OK', result }));
@@ -169,7 +185,7 @@ test('restored filters show cached problems during a slow refresh and keep them 
   const button = (label: string) => [...w.document.querySelectorAll<HTMLButtonElement>('#cfpm-ps-filter-panel button')].find(b => b.textContent === label)!;
   try {
     saveProblemsetPreferences('Example', true, { ...DEFAULT_PERSONAL_FILTERS, status: 'attempted', hideRating: true, releaseOrder: 'asc' });
-    await saveProblemsetSnapshot('Example', { savedAt: Date.now(), submissions: [submission(b, 1)], contests, archive: [a, b], rated: [] });
+    await saveProblemsetSnapshot('Example', { savedAt: Date.now(), submissions: [submission(b, 1)], contests, archive: [a, b] });
     w.sessionStorage.clear();
     await act(async () => root.render(createElement(ProblemsetEnhancements, { table, handle: 'Example' })));
     await waitFor(() => names().includes('Saved B') && requests === 1, 'cached results appear before the refresh resolves');

@@ -13,7 +13,6 @@ export type ProblemsetSnapshot = {
   submissions: CodeforcesSubmission[];
   contests: CodeforcesContest[];
   archive: ArchiveProblem[];
-  rated: number[];
 };
 type RecordEntry = ProblemsetSnapshot & { handle: string; language: string };
 
@@ -27,7 +26,6 @@ function valid(entry: unknown, handle: string, language: string, now: number): e
       Array.isArray(p.tags) && p.tags.every(t => typeof t === 'string') &&
       (p.rating == null || Number.isFinite(p.rating)) && (p.solvedCount === null || Number.isFinite(p.solvedCount))) &&
     Array.isArray(x.contests) && x.contests.every(c => c && Number.isInteger(c.id) && typeof c.name === 'string') &&
-    Array.isArray(x.rated) && x.rated.every(id => Number.isInteger(id)) &&
     Array.isArray(x.submissions) && x.submissions.every(s => s && Number.isInteger(s.id) &&
       Number.isFinite(s.creationTimeSeconds) && s.problem && typeof s.problem.index === 'string' &&
       typeof s.problem.name === 'string' && (s.problem.contestId === undefined || Number.isInteger(s.problem.contestId)));
@@ -38,7 +36,11 @@ export async function readProblemsetSnapshot(handle: string): Promise<Problemset
   const language = contestListLanguage() ?? 'default';
   try {
     const entry = await databaseOperation(DB, STORE, 'readonly', store => store.get(KEY));
-    return valid(entry, handle.toLowerCase(), language, Date.now()) ? entry : null;
+    if (!valid(entry, handle.toLowerCase(), language, Date.now())) return null;
+    // Old snapshots can contain rated contest IDs; ignore them without
+    // invalidating the cached archive and submission history.
+    const { savedAt, submissions, contests, archive } = entry;
+    return { savedAt, submissions, contests, archive };
   } catch { return null; }
 }
 
@@ -48,7 +50,8 @@ export async function saveProblemsetSnapshot(handle: string, snapshot: Problemse
   // Only retain the public submission fields used by the filters and attempt popup,
   // not the raw API response (which can contain additional party metadata).
   const entry: RecordEntry = {
-    ...snapshot, handle: handle.toLowerCase(), language,
+    savedAt: snapshot.savedAt, contests: snapshot.contests, archive: snapshot.archive,
+    handle: handle.toLowerCase(), language,
     submissions: snapshot.submissions.map(s => ({
       id: s.id, contestId: s.contestId, creationTimeSeconds: s.creationTimeSeconds, verdict: s.verdict,
       problem: { contestId: s.problem?.contestId, index: s.problem?.index, name: s.problem?.name, tags: s.problem?.tags },
