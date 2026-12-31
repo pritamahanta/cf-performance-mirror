@@ -480,7 +480,7 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
               onClick={() => apply({ ...defaults, showSubmissions: filters.showSubmissions })}>Clear filters</button>
           </div>}
           {error && data && <button type="button" className="cfpm-ps-action-button" style={actionButtonStyle} disabled={loading} onClick={() => void loadPersonal()}>Retry refresh</button>}
-          {data && loading && <small role="status">{showingCached ? 'Showing saved results while updating…' : 'Updating results…'}</small>}
+          {data && loading && !showingCached && <small role="status">Updating results…</small>}
           {data && <>
             <label>Status<select value={draft.status} onChange={e => setDraft(f => normalizePersonalFilterContext({ ...f, status: e.target.value as PersonalFilterStatus, statusScope: 'all' }))}>
               <option value="all">All</option><option value="untouched">Untouched</option><option value="attempted">Touched</option><option value="attempted-unsolved">Unsolved</option><option value="solved" disabled={hideSolved}>Solved</option>

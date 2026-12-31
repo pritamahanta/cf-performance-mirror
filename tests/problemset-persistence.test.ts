@@ -194,7 +194,7 @@ test('restored filters show cached problems during a slow refresh and keep them 
     assert.match(trigger().title, /Updating results/);
     await act(async () => trigger().click());
     assert.equal(w.document.querySelector<HTMLSelectElement>('#cfpm-ps-filter-panel select')?.value, 'attempted');
-    assert.match(w.document.querySelector('#cfpm-ps-filter-panel')!.textContent!, /Showing saved results while updating/);
+    assert.doesNotMatch(w.document.querySelector('#cfpm-ps-filter-panel')!.textContent!, /Showing saved results while updating|Updating results/);
     await act(async () => pending?.());
     await waitFor(() => Boolean(button('Retry refresh')), 'failed refresh exposes retry');
     assert.deepEqual(names(), ['Saved B']);
