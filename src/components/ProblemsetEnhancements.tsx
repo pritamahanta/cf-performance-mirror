@@ -37,6 +37,8 @@ const OPTION_LAYOUT_CSS = `
   #cfpm-ps-filter-panel .cfpm-ps-release-order select { width: 100%; min-width: 0; box-sizing: border-box; font: inherit; }
 `;
 
+// Inline corner geometry stays intact even if an older shared stylesheet is loaded.
+const QUICK_RESET_SIZE = 16;
 const PAGE_SIZE = 50;
 const PERSONAL_PREFETCH_MAX_AGE = 30_000;
 const STATUS_LABEL = { untouched: 'Untouched', attempted: 'Attempted', solved: 'Solved', upsolved: 'Upsolved' };
@@ -432,8 +434,9 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
   return <>
     <div className="cfpm-ps-toolbar" style={{ color: theme.text }}>
       <div className="cfpm-ps-trigger-group" data-active={activeCount > 0}
-        style={{ color: theme.text, background: theme.btnBg, borderColor: theme.btnBorder }}>
+        style={{ color: theme.text, background: theme.btnBg, borderColor: theme.btnBorder, position: 'relative' }}>
       <button ref={triggerRef} type="button" className="cfpm-ps-trigger"
+        style={activeCount > 0 ? { paddingRight: QUICK_RESET_SIZE + 1 } : undefined}
         aria-label={activeCount > 0 ? `Filters, ${activeCount} active` : 'Filters'}
         aria-expanded={open} aria-controls="cfpm-ps-filter-panel" title={statusText || undefined}
         onPointerEnter={schedulePersonalPrefetch} onPointerLeave={cancelHoverPrefetch}
@@ -458,6 +461,8 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
         {activeCount === 0 && <span aria-hidden="true">▾</span>}
       </button>
       {activeCount > 0 && <button type="button" className="cfpm-ps-quick-reset"
+        style={{ position: 'absolute', top: 0, right: 0, width: QUICK_RESET_SIZE, height: QUICK_RESET_SIZE,
+          minWidth: 0, minHeight: 0, boxSizing: 'border-box', padding: 0, borderRadius: 3 }}
         aria-label="Clear active CFPM filters"
         title={loading ? 'Wait for filters to finish loading' : 'Clear active CFPM filters (keep Show attempts)'}
         disabled={!handle || loading}
@@ -470,7 +475,7 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
           // Focusing the trigger must not start another personal prefetch.
           cancelHoverPrefetch();
         }}>
-        <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg>
+        <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true"><path d="m2 2 8 8M10 2l-8 8"/></svg>
       </button>}
       </div>
       {open && createPortal(<div ref={panelRef} id="cfpm-ps-filter-panel" className="cfpm-ps-controls cfpm-ps-floating"

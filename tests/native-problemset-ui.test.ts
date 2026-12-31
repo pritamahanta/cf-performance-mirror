@@ -210,6 +210,22 @@ test('native filter UI updates one existing table and restores original rows', a
     assert.deepEqual(ids(),['100A','200B']);
     assert.equal(optionLayoutStyle(),null);
     assert.equal(activeBadge()?.textContent,'1');
+    // Older shared styles must not turn the corner action back into a
+    // full-height split button or remove the badge's reserved clearance.
+    legacyStyle.textContent += ' .cfpm-ps-quick-reset { width:20px; border-radius:0 3px 3px 0; } .cfpm-ps-trigger-group[data-active="true"] .cfpm-ps-trigger { padding-right:0; }';
+    const corner = quickReset()!;
+    assert.equal(corner.parentElement,trigger.parentElement);
+    assert.equal(trigger.contains(corner),false);
+    assert.equal(w.getComputedStyle(corner.parentElement!).position,'relative');
+    const cornerStyle = w.getComputedStyle(corner);
+    assert.equal(cornerStyle.position,'absolute');
+    assert.equal(cornerStyle.top,'0px');
+    assert.equal(cornerStyle.right,'0px');
+    assert.equal(cornerStyle.width,'16px');
+    assert.equal(cornerStyle.height,'16px');
+    assert.ok(parseFloat(w.getComputedStyle(trigger).paddingRight) > parseFloat(cornerStyle.width));
+    assert.equal(corner.querySelector('svg')?.getAttribute('width'),'10');
+    assert.equal(corner.getAttribute('aria-label'),'Clear active CFPM filters');
     assert.equal(JSON.parse(w.localStorage.getItem('cfpm:problemset:filters:example')!).filters.releaseOrder,'desc');
     await act(async () => trigger.click());
     assert.equal(sortRelease().value,'desc');
