@@ -2,10 +2,11 @@ import { createTheme, type Theme } from '../domain/theme';
 
 const FAST_POLL_MS = 500;
 const FAST_POLL_WINDOW_MS = 10_000;
-const SLOW_POLL_MS = 5_000;
+const SLOW_POLL_MS = 1_500;
 
 type ThemeStore = {
   getSnapshot: () => Theme;
+  refresh: () => void;
   subscribe: (listener: () => void) => () => void;
 };
 
@@ -49,18 +50,47 @@ function createThemeStore(doc: Document): ThemeStore {
       if (!doc.hidden) intervalId = view.setInterval(update, everyMs);
     };
 
-    // Retain computed-style polling: stylesheet swaps and OS theme
-    // changes do not necessarily modify any of these DOM attributes.
-    const observer = new view.MutationObserver(update);
-    for (const element of [
-      doc.documentElement, doc.body,
-      ...['.info', '.roundbox', '#pageContent'].map(selector => doc.querySelector(selector)),
-    ]) {
+    // Most theme extensions add or replace a style/link, or change a
+    // root attribute. Watch those directly rather than waiting for a poll.
+    // Filter ordinary page/widget mutations before reading computed styles.
+    const surfaceSelector = '.info, .datatable, .roundbox, #pageContent, .second-level-menu-list';
+    const isStylesheet = (node: Node | null): boolean => {
+      const element = node?.nodeType === 1 ? node as Element : node?.parentElement;
+      return !!element?.matches('style, link');
+    };
+    const containsStylesheet = (node: Node): boolean =>
+      isStylesheet(node) || (node.nodeType === 1 && !!(node as Element).querySelector('style, link[rel~="stylesheet"]'));
+    const observer = new view.MutationObserver(records => {
+      if (doc.hidden) return;
+      const relevant = records.some(record => {
+        if (isStylesheet(record.target)) return true;
+        if (record.type === 'attributes') {
+          const target = record.target as Element;
+          return target === doc.documentElement || target === doc.body || target.matches(surfaceSelector);
+        }
+        if (record.type !== 'childList') return false;
+        return [...record.addedNodes, ...record.removedNodes].some(node => containsStylesheet(node) ||
+          (node.nodeType === 1 && (node as Element).matches(surfaceSelector)));
+      });
+      if (relevant) update();
+    });
+    const attributes = ['class', 'style', 'data-theme', 'data-color-mode', 'data-color-scheme', 'href', 'rel', 'media', 'disabled'];
+    observer.observe(doc.documentElement, { attributes: true, attributeFilter: attributes });
+    for (const element of [doc.head, doc.body]) {
       if (element) observer.observe(element, {
-        attributes: true,
-        attributeFilter: ['class', 'style', 'data-theme'],
+        subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: attributes,
       });
     }
+
+    // Linked CSS may finish loading after its DOM insertion. CSSOM-only
+    // edits cannot be observed reliably; keep one bounded fallback poller.
+    const onStylesheetLoad = (event: Event) => {
+      if (!doc.hidden && event.target instanceof view.Element && event.target.matches('link[rel~="stylesheet"]')) update();
+    };
+    doc.addEventListener('load', onStylesheetLoad, true);
+    const media = view.matchMedia?.('(prefers-color-scheme: dark)');
+    const onMediaChange = () => { if (!doc.hidden) update(); };
+    media?.addEventListener?.('change', onMediaChange);
 
     startPolling(FAST_POLL_MS);
     const settleTimeoutId = view.setTimeout(() => {
@@ -83,6 +113,8 @@ function createThemeStore(doc: Document): ThemeStore {
 
     return () => {
       observer.disconnect();
+      doc.removeEventListener('load', onStylesheetLoad, true);
+      media?.removeEventListener?.('change', onMediaChange);
       clearPolling();
       view.clearTimeout(settleTimeoutId);
       view.clearTimeout(initialTimeoutId);
@@ -93,6 +125,7 @@ function createThemeStore(doc: Document): ThemeStore {
 
   return {
     getSnapshot,
+    refresh: update,
     subscribe(listener) {
       // Each registration has a unique identity, even if callers
       // happen to subscribe with the same callback.

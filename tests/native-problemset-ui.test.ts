@@ -144,6 +144,19 @@ test('native filter UI updates one existing table and restores original rows', a
     const filterPanel = w.document.getElementById('cfpm-ps-filter-panel')!;
     assert.equal(filterPanel.style.background,'rgb(255, 255, 255)');
     assert.equal(filterPanel.style.borderColor,'rgb(185, 185, 185)');
+    // Change a stylesheet while the dropdown is open, leaving the old
+    // sidebar background untouched, and verify the same mounted panel.
+    const darkTheme = w.document.createElement('style');
+    darkTheme.textContent = 'body { background-color: rgb(34, 34, 34); }';
+    await act(async () => { w.document.head.append(darkTheme); });
+    assert.equal(filterPanel.style.background,'rgb(34, 34, 34)');
+    assert.equal(filterPanel.style.color,'rgb(232, 232, 232)');
+    assert.equal(filterPanel.style.colorScheme,'dark');
+    assert.equal(filterPanel.getAttribute('data-cfpm-dark'),'true');
+    assert.equal(filterPanel.style.getPropertyValue('--cfpm-ps-input-bg'),'#242424');
+    await act(async () => darkTheme.remove());
+    assert.equal(filterPanel.style.background,'rgb(255, 255, 255)');
+    assert.equal(filterPanel.style.colorScheme,'light');
     assert.equal(w.document.querySelector<HTMLElement>('#cfpm-ps-filter-panel')!.style.fontSize,'');
     const scopeSelect = () => Array.from(w.document.querySelectorAll<HTMLLabelElement>('#cfpm-ps-filter-panel label')).find(l=>l.textContent?.startsWith('When'))?.querySelector('select');
     assert.equal(scopeSelect(),undefined);

@@ -105,7 +105,7 @@ test('shared theme store samples the native palette and uses one watcher for all
     assert.deepEqual([first, second], [1, 1]);
 
     f.runTimeout(10000);
-    assert.deepEqual([...f.intervals.values()].map(i => i.delay), [5000]);
+    assert.deepEqual([...f.intervals.values()].map(i => i.delay), [1500]);
     f.visibility(true);
     assert.equal(f.intervals.size, 0);
     // A stylesheet-only change is caught when the tab resumes.
@@ -113,7 +113,7 @@ test('shared theme store samples the native palette and uses one watcher for all
     f.visibility(false);
     assert.equal(store.getSnapshot().fontFamily, 'Georgia');
     assert.deepEqual([first, second], [2, 2]);
-    assert.deepEqual([...f.intervals.values()].map(i => i.delay), [5000]);
+    assert.deepEqual([...f.intervals.values()].map(i => i.delay), [1500]);
 
     f.doc.getElementById('theme-css')!.textContent = '.info { font-family: Tahoma; }';
     f.poll();
@@ -163,6 +163,81 @@ test('shared theme store samples the native palette and uses one watcher for all
     stop3?.();
     f.close();
   }
+});
+
+test('theme stylesheet updates are detected immediately, without polling or unrelated widget mutations', async () => {
+  const f = fixture();
+  const store = getThemeStore(f.doc);
+  const stop = store.subscribe(() => {});
+  const style = f.doc.createElement('style');
+  try {
+    // A stale white sidebar must not override the newly dark page surface.
+    style.textContent = 'body { background: rgb(34, 34, 34); }';
+    f.doc.head.append(style);
+    await setImmediate();
+    assert.equal(store.getSnapshot().isDark,true);
+    assert.equal(store.getSnapshot().bg,'rgb(34, 34, 34)');
+    const dark = store.getSnapshot();
+    // Simulate an in-place stylesheet text-node mutation.
+    style.firstChild!.textContent = 'body { background: rgb(42, 42, 42); }';
+    await setImmediate();
+    assert.equal(store.getSnapshot().bg,'rgb(42, 42, 42)');
+    assert.notEqual(store.getSnapshot(),dark);
+    style.remove();
+    await setImmediate();
+    assert.equal(store.getSnapshot().isDark,false);
+
+    // Some themes insert styles into body rather than head.
+    f.doc.body.append(style);
+    await setImmediate();
+    assert.equal(store.getSnapshot().isDark,true);
+    const link = f.doc.createElement('link');
+    link.rel = 'stylesheet';
+    f.doc.head.append(link);
+    // Link load must resample even without waiting for mutation delivery.
+    style.textContent = 'body { background: rgb(30, 30, 30); }';
+    link.dispatchEvent(new f.w.Event('load'));
+    assert.equal(store.getSnapshot().bg,'rgb(30, 30, 30)');
+
+    f.visibility(true);
+    style.textContent = 'body { background: white; }';
+    await setImmediate();
+    assert.equal(store.getSnapshot().isDark,true);
+    f.visibility(false);
+    assert.equal(store.getSnapshot().isDark,false);
+
+    const original = f.w.getComputedStyle.bind(f.w);
+    let samples = 0;
+    f.w.getComputedStyle = (...args: Parameters<typeof f.w.getComputedStyle>) => {
+      samples++; return original(...args);
+    };
+    const row = f.doc.createElement('div');
+    f.doc.body.append(row);
+    row.style.color = 'red';
+    row.textContent = 'ordinary widget update';
+    await setImmediate();
+    assert.equal(samples,0);
+    // Refresh on demand before opening an already mounted widget.
+    style.textContent = 'body { background: rgb(20, 20, 20); }';
+    store.refresh();
+    assert.equal(store.getSnapshot().bg,'rgb(20, 20, 20)');
+    assert.ok(samples > 0);
+  } finally { stop(); f.close(); }
+});
+
+test('theme palette avoids mismatched or transparent backgrounds', () => {
+  const f = fixture();
+  try {
+    f.doc.documentElement.classList.add('dark-mode');
+    const dark = createTheme(f.doc);
+    assert.equal(dark.isDark,true);
+    assert.equal(dark.bg,'#1a1a1a'); // Explicit dark theme with stale white surfaces.
+    f.doc.documentElement.classList.remove('dark-mode');
+    f.info.style.backgroundColor = 'rgba(0,0,0,0.1)';
+    f.doc.body.style.backgroundColor = 'white';
+    assert.equal(createTheme(f.doc).isDark,false);
+    assert.equal(createTheme(f.doc).bg,'rgb(255, 255, 255)');
+  } finally { f.close(); }
 });
 
 test('two independent React roots share a live theme across StrictMode and widget remounts', async () => {

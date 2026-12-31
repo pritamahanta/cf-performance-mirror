@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { ALL_CF_TAGS } from '../domain/friction';
 import { buildPersonalProblems, chooseUnsolved, DEFAULT_ARCHIVE_FILTERS, filterArchive, personalStatus, problemKey, readNativeArchiveFilters, type ArchiveFilters, type ArchiveProblem, type PersonalFilterStatus, type StatusScope, normalizePersonalFilterContext, invalidProblemPositions, problemPositionTokens, type SortDirection, personalFilterConflicts, practiceProgress, type PersonalProblem } from '../domain/problemset';
 import { makeArchiveRow, nativeProblemRows, nativeProblemNameLink, alignProblemsetHost, nativeApplyButtonStyle, mountProblemsetPositionMask } from '../content/problemsetMount';
 import { fetchContests, fetchProblemArchive, fetchUserSubmissions, UserFacingError } from '../services/codeforcesApi';
 import { useTheme } from '../hooks/useTheme';
+import { getThemeStore } from '../services/themeStore';
 import { loadProblemArchive } from '../services/problemArchiveCache';
 import { DEFAULT_PERSONAL_FILTERS as defaults, readProblemsetPreferences, saveProblemsetPreferences, type PersonalFilters } from '../services/problemsetPreferences';
 import { readProblemsetSnapshot, saveProblemsetSnapshot, type ProblemsetSnapshot } from '../services/problemsetSnapshotCache';
@@ -35,6 +36,10 @@ const OPTION_LAYOUT_CSS = `
   }
   #cfpm-ps-filter-panel .cfpm-ps-release-order { display: grid; gap: 3px; min-width: 0; }
   #cfpm-ps-filter-panel .cfpm-ps-release-order select { width: 100%; min-width: 0; box-sizing: border-box; font: inherit; }
+  #cfpm-ps-filter-panel[data-cfpm-dark="true"] select,
+  #cfpm-ps-filter-panel[data-cfpm-dark="true"] input:not([type="checkbox"]) {
+    color: var(--cfpm-ps-input-text); background-color: var(--cfpm-ps-input-bg); border-color: var(--cfpm-ps-input-border);
+  }
 `;
 
 const PAGE_SIZE = 50;
@@ -440,6 +445,8 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
         onFocus={schedulePersonalPrefetch} onBlur={cancelHoverPrefetch}
         onClick={() => {
           if (open) { setOpen(false); return; }
+          // CSSOM-only changes may have happened between fallback samples.
+          getThemeStore(document).refresh();
           setDraft(filters); setOpen(true);
           if (handle) {
             if (!optedIn.current) {
@@ -458,8 +465,10 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
         {activeCount === 0 && <span aria-hidden="true">▾</span>}
       </button>
       </div>
-      {open && createPortal(<div ref={panelRef} id="cfpm-ps-filter-panel" className="cfpm-ps-controls cfpm-ps-floating"
-        style={{ color: theme.text, background: theme.bg, borderColor: theme.border, ...panelPosition }}>
+      {open && createPortal(<div ref={panelRef} id="cfpm-ps-filter-panel" className="cfpm-ps-controls cfpm-ps-floating" data-cfpm-dark={theme.isDark}
+        style={{ color: theme.text, background: theme.bg, borderColor: theme.border, colorScheme: theme.isDark ? 'dark' : 'light',
+          '--cfpm-ps-input-bg': theme.inputBg, '--cfpm-ps-input-text': theme.inputText, '--cfpm-ps-input-border': theme.inputBorder,
+          ...panelPosition } as CSSProperties}>
         <style data-cfpm-ps-option-layout>{OPTION_LAYOUT_CSS}</style>
         {!handle ? <small>Log in for personal submission filters.</small> : <>
           {!data && <>{loading ? <small role="status">Loading personal filters…</small> : <button type="button" className="cfpm-ps-action-button" style={actionButtonStyle} onClick={() => void loadPersonal()}>Retry loading filters</button>}</>}

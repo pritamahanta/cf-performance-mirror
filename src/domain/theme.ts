@@ -40,80 +40,80 @@ export interface Theme {
   errFg: string;
 }
 
-function detectDarkMode(doc: Document): boolean {
+type StyleSample = (selector: string) => CSSStyleDeclaration | undefined;
+
+const BACKGROUND_SURFACES = ['.info', '.roundbox', '#pageContent', '.datatable', 'body', 'html'];
+
+// Computed RGB colours are normally opaque rgb()/rgba(); skip transparent
+// overlays so a dark translucent stripe cannot be mistaken for a theme.
+function backgroundBrightness(color: string | undefined): number | null {
+  if (!color || !/^rgba?\(/i.test(color)) return null;
+  const rgb = color.match(/[\d.]+/g)?.map(Number);
+  if (!rgb || rgb.length < 3 || (rgb.length > 3 && rgb[3] < .95)) return null;
+  return (rgb[0] * 299 + rgb[1] * 587 + rgb[2] * 114) / 1000;
+}
+
+function detectDarkMode(doc: Document, sample: StyleSample): boolean {
   const hasDarkClass =
     doc.documentElement.classList.contains('dark') ||
     doc.documentElement.classList.contains('dark-mode') ||
-    doc.body.classList.contains('dark') ||
-    doc.body.classList.contains('dark-mode');
+    doc.body?.classList.contains('dark') ||
+    doc.body?.classList.contains('dark-mode');
   if (hasDarkClass) return true;
-  const containers = ['.info', '.datatable', '.roundbox', '#pageContent', '.second-level-menu-list', 'body'];
-  for (const selector of containers) {
-    const container = doc.querySelector(selector);
-    if (!container) continue;
-    const bg = doc.defaultView!.getComputedStyle(container).backgroundColor;
-    if (bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent') {
-      const rgb = bg.match(/\d+/g);
-      if (rgb && rgb.length >= 3) {
-        const brightness = (Number(rgb[0]) * 299 + Number(rgb[1]) * 587 + Number(rgb[2]) * 114) / 1000;
-        if (brightness < 128) return true;
-      }
-    }
+  for (const selector of [...BACKGROUND_SURFACES, '.second-level-menu-list']) {
+    const brightness = backgroundBrightness(sample(selector)?.backgroundColor);
+    if (brightness !== null && brightness < 128) return true;
   }
   return false;
 }
 
-function getBackground(doc: Document, isDark: boolean): string {
-  for (const selector of ['.info', '.roundbox', '#pageContent']) {
-    const element = doc.querySelector(selector);
-    if (!element) continue;
-    const background = doc.defaultView!.getComputedStyle(element).backgroundColor;
-    if (background && background !== 'rgba(0, 0, 0, 0)' && background !== 'transparent') return background;
+function getBackground(sample: StyleSample, isDark: boolean): string {
+  // A third-party theme may update native regions at different times.
+  // Do not return an old light surface together with dark foreground colours.
+  for (const selector of BACKGROUND_SURFACES) {
+    const background = sample(selector)?.backgroundColor;
+    const brightness = backgroundBrightness(background);
+    if (background && brightness !== null && (brightness < 128) === isDark) return background;
   }
-  const bodyBackground = doc.defaultView!.getComputedStyle(doc.body).backgroundColor;
-  if (bodyBackground && bodyBackground !== 'rgba(0, 0, 0, 0)' && bodyBackground !== 'transparent') return bodyBackground;
   return isDark ? '#1a1a1a' : '#ffffff';
 }
 
-function getBorderColor(doc: Document, isDark: boolean): string {
+function getBorderColor(sample: StyleSample, isDark: boolean): string {
   for (const selector of ['.roundbox', '.info', '.datatable']) {
-    const element = doc.querySelector(selector);
-    if (!element) continue;
-    const border = doc.defaultView!.getComputedStyle(element).borderColor;
+    const border = sample(selector)?.borderColor;
     if (border && border !== 'rgba(0, 0, 0, 0)' && border !== 'transparent') return border;
   }
   return isDark ? '#444' : '#d4d4d4';
 }
 
-function getFontFamily(doc: Document): string {
-  for (const selector of ['.roundbox', '.info', '#pageContent']) {
-    const element = doc.querySelector(selector);
-    if (!element) continue;
-    const fontFamily = doc.defaultView!.getComputedStyle(element).fontFamily;
+function getFontFamily(sample: StyleSample): string {
+  for (const selector of ['.roundbox', '.info', '#pageContent', 'body']) {
+    const fontFamily = sample(selector)?.fontFamily;
     if (fontFamily) return fontFamily;
   }
-  const bodyFontFamily = doc.defaultView!.getComputedStyle(doc.body).fontFamily;
-  if (bodyFontFamily) return bodyFontFamily;
-  /*
-   * Verified against a live codeforces.com page's
-   * computed body font-family - used only if every
-   * selector above comes back empty.
-   */
   return 'Verdana, Arial, sans-serif';
 }
 
 export function createTheme(doc: Document = document): Theme {
-  const isDark = detectDarkMode(doc);
+  const sampled = new Map<string, CSSStyleDeclaration | undefined>();
+  const sample: StyleSample = selector => {
+    if (!sampled.has(selector)) {
+      const element = doc.querySelector(selector);
+      sampled.set(selector, element ? doc.defaultView?.getComputedStyle(element) : undefined);
+    }
+    return sampled.get(selector);
+  };
+  const isDark = detectDarkMode(doc, sample);
   const active = isDark
     ? { bg: '#323645', text: '#e8e8e8', border: '#6870a0' }
     : { bg: '#e2e6ef', text: '#1a1a2e', border: '#7a84a8' };
 
   return {
     isDark,
-    bg: getBackground(doc, isDark),
+    bg: getBackground(sample, isDark),
     text: isDark ? '#e8e8e8' : '#000000',
-    fontFamily: getFontFamily(doc),
-    border: getBorderColor(doc, isDark),
+    fontFamily: getFontFamily(sample),
+    border: getBorderColor(sample, isDark),
     borderLight: isDark ? '#3a3a3a' : '#e8e8e8',
     borderLighter: isDark ? '#2e2e2e' : '#f2f2f2',
     muted: isDark ? '#999' : '#777',
