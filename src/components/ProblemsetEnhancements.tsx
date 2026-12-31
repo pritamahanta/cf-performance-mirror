@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ALL_CF_TAGS } from '../domain/friction';
-import { buildPersonalProblems, chooseUnsolved, DEFAULT_ARCHIVE_FILTERS, filterArchive, personalStatus, problemKey, readNativeArchiveFilters, matchesAttemptScope, type AttemptSource, type ArchiveFilters, type ArchiveProblem, type PersonalFilterStatus, type StatusScope, normalizePersonalStatus, normalizePersonalFilterContext, invalidProblemPositions, problemPositionTokens, normalizePersonalSortOrders, type SortDirection, personalFilterConflicts, practiceProgress, type PersonalProblem } from '../domain/problemset';
+import { buildPersonalProblems, chooseUnsolved, DEFAULT_ARCHIVE_FILTERS, filterArchive, personalStatus, problemKey, readNativeArchiveFilters, matchesAttemptScope, type AttemptSource, type ArchiveFilters, type ArchiveProblem, type PersonalFilterStatus, type StatusScope, normalizePersonalFilterContext, invalidProblemPositions, problemPositionTokens, type SortDirection, personalFilterConflicts, practiceProgress, type PersonalProblem } from '../domain/problemset';
 import { makeArchiveRow, nativeProblemRows, nativeProblemNameLink, alignProblemsetHost, nativeApplyButtonStyle } from '../content/problemsetMount';
 import { fetchContests, fetchProblemArchive, fetchUserSubmissions, fetchUserRating, UserFacingError } from '../services/codeforcesApi';
 import { useTheme } from '../hooks/useTheme';
 import { loadProblemArchive } from '../services/problemArchiveCache';
+import { DEFAULT_PERSONAL_FILTERS as defaults, readProblemsetPreferences, saveProblemsetPreferences, type PersonalFilters } from '../services/problemsetPreferences';
+import { readProblemsetSnapshot, saveProblemsetSnapshot, type ProblemsetSnapshot } from '../services/problemsetSnapshotCache';
 import type { CodeforcesContest, CodeforcesSubmission } from '../types/codeforces';
 import { SubmissionPopup, type SubmissionVerdicts } from './friction/SubmissionPopup';
 
@@ -15,31 +17,11 @@ const STATUS_LABEL = { untouched: 'Untouched', attempted: 'Attempted', solved: '
 type Dataset = { personal: Map<string, PersonalProblem>; contests: Map<number, CodeforcesContest>; archive: ArchiveProblem[]; rated: Set<number> };
 type Popup = { anchor: HTMLElement; submissions: CodeforcesSubmission[] };
 type NativeCell = { cell: HTMLElement; key: string };
-type PersonalFilters = Pick<ArchiveFilters, 'division' | 'positions' | 'minErrors' | 'include' | 'statusScope'> & { status: PersonalFilterStatus; ratingOrder: SortDirection; attemptOrder: SortDirection; hideRating: boolean; hideSolvedCount: boolean; showSubmissions: boolean; source: AttemptSource; months: string };
-const defaults: PersonalFilters = { status: 'all', statusScope: 'all', division: 'all', positions: '', minErrors: 0, include: [], ratingOrder: 'off', attemptOrder: 'off', hideRating: false, hideSolvedCount: false, showSubmissions: false, source: 'all', months: 'all' };
 
 function needsArchiveFilters(filters: PersonalFilters): boolean {
   return filters.status !== 'all' || filters.division !== 'all' || !!filters.positions.trim() ||
     filters.minErrors > 0 || filters.include.length > 0 || filters.ratingOrder !== 'off' || filters.attemptOrder !== 'off' ||
     filters.source !== 'all' || filters.months !== 'all';
-}
-function storageKey(handle: string | null) { return `cfpm:problemset:filters:${handle?.toLowerCase() ?? ''}`; }
-function readSaved(handle: string | null): { enabled: boolean; filters: PersonalFilters } {
-  try {
-    const saved = JSON.parse(sessionStorage.getItem(storageKey(handle)) ?? 'null');
-    // Exclusions must never be silently inverted into inclusions. Migrate
-    // only the previous sort preference; discard obsolete exclusion settings.
-    const { exclude: _oldExclusions, errorsFirst: legacyErrorsFirst, sort: legacySort, ...previous } = saved?.filters ?? {};
-    return { enabled: !!saved?.enabled, filters: normalizePersonalFilterContext({
-      ...defaults, ...previous,
-      include: Array.isArray(previous.include) ? previous.include.filter((tag: unknown) => typeof tag === 'string') : [],
-      ...normalizePersonalSortOrders(previous.ratingOrder, previous.attemptOrder, legacySort, legacyErrorsFirst),
-      ...normalizePersonalStatus(previous.status, previous.statusScope),
-    }) };
-  } catch { return { enabled: false, filters: defaults }; }
-}
-function save(handle: string | null, enabled: boolean, filters: PersonalFilters) {
-  try { sessionStorage.setItem(storageKey(handle), JSON.stringify({ enabled, filters })); } catch { /* optional preference */ }
 }
 function checkboxByLabel(pattern: RegExp): boolean | undefined {
   const inputs = Array.from(document.querySelectorAll<HTMLInputElement>('#sidebar input[type=checkbox]'));
@@ -65,16 +47,18 @@ function nativeState() {
 
 export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElement; handle: string | null }) {
   const theme = useTheme();
-  const [saved] = useState(() => readSaved(handle));
+  const [saved] = useState(() => readProblemsetPreferences(handle));
+  const optedIn = useRef(saved.enabled);
   const [data, setData] = useState<Dataset | null>(null);
   const [loading, setLoading] = useState(false);
   const mounted = useRef(true);
   const loadingRef = useRef(false);
-  const saveOnLoad = useRef(false);
-  const prefetched = useRef<{ data: Dataset; startedAt: number } | null>(null);
+  const activateOnLoad = useRef(false);
+  const [showingCached, setShowingCached] = useState(false);
+  const prefetched = useRef<{ data: Dataset; snapshot: ProblemsetSnapshot; startedAt: number } | null>(null);
   const freshPrefetch = () => {
     const age = Date.now() - (prefetched.current?.startedAt ?? 0);
-    return prefetched.current && age >= 0 && age < PERSONAL_PREFETCH_MAX_AGE ? prefetched.current.data : null;
+    return prefetched.current && age >= 0 && age < PERSONAL_PREFETCH_MAX_AGE ? prefetched.current : null;
   };
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const idleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -101,7 +85,7 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
     if (!handle || !mounted.current) return;
     // Clicking during a prefetch joins the same load instead of issuing new
     // requests. Background work alone never opts the user into personal filters.
-    if (!prefetch) saveOnLoad.current = true;
+    if (!prefetch) activateOnLoad.current = true;
     clearTimeout(idleTimer.current);
     clearTimeout(hoverTimer.current);
     hoverTimer.current = undefined;
@@ -110,9 +94,9 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
     if (prefetch && warmed) return;
     if (!prefetch && warmed) {
       prefetched.current = null;
-      saveOnLoad.current = false;
-      setData(warmed); setError('');
-      save(handle, true, filters);
+      activateOnLoad.current = false;
+      setData(warmed.data); setError(''); setShowingCached(false);
+      void saveProblemsetSnapshot(handle, warmed.snapshot);
       return;
     }
     prefetched.current = null;
@@ -120,25 +104,38 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
     const startedAt = Date.now();
     setLoading(true); setError(''); closePopup();
     try {
+      if (!prefetch && !data) {
+        const cached = await readProblemsetSnapshot(handle);
+        if (!mounted.current) return;
+        if (cached) {
+          const contests = new Map(cached.contests.map(c => [c.id, c]));
+          setData({ personal: buildPersonalProblems(cached.submissions, contests), contests, archive: cached.archive, rated: new Set(cached.rated) });
+          setShowingCached(true);
+        }
+      }
       const [submissions, contestList, archive, ratingHistory] = await Promise.all([
         fetchUserSubmissions(handle), fetchContests(), publicArchive(), fetchUserRating(handle),
       ]);
       if (!mounted.current) return;
       const contests = new Map(contestList.map(c => [c.id, c]));
-      const dataset = { personal: buildPersonalProblems(submissions, contests), contests, archive, rated: new Set(ratingHistory.map(r => r.contestId)) };
-      if (saveOnLoad.current) {
+      const rated = ratingHistory.map(r => r.contestId);
+      const snapshot = { savedAt: startedAt, submissions, contests: contestList, archive, rated };
+      const dataset = { personal: buildPersonalProblems(submissions, contests), contests, archive, rated: new Set(rated) };
+      if (activateOnLoad.current) {
+        closePopup();
         setData(dataset);
-        save(handle, true, filters);
+        setShowingCached(false);
+        void saveProblemsetSnapshot(handle, snapshot);
       } else {
         // Keep an unused prefetch in memory only. Never change the native
         // table or saved filters until the user opens/uses the controls.
-        prefetched.current = { data: dataset, startedAt };
+        prefetched.current = { data: dataset, snapshot, startedAt };
       }
     } catch (e) {
       if (mounted.current) setError(e instanceof UserFacingError ? e.message : 'Could not load problemset data. Please retry.');
     } finally {
       loadingRef.current = false;
-      saveOnLoad.current = false;
+      activateOnLoad.current = false;
       if (mounted.current) setLoading(false);
     }
   }
@@ -158,6 +155,18 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
     }, 700);
     return () => clearTimeout(idleTimer.current);
   }, []);
+  useEffect(() => {
+    // Browser back/forward cache can restore the same document without
+    // remounting React. Refresh on that return without removing its results.
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted && handle && optedIn.current &&
+          (needsArchiveFilters(filters) || filters.showSubmissions || filters.hideRating || filters.hideSolvedCount)) {
+        void loadPersonal();
+      }
+    };
+    window.addEventListener('pageshow', onPageShow);
+    return () => window.removeEventListener('pageshow', onPageShow);
+  }, [handle, data, filters]);
   function schedulePersonalPrefetch() {
     if (!handle || data || loadingRef.current || freshPrefetch() || hoverTimer.current !== undefined) return;
     hoverTimer.current = setTimeout(() => {
@@ -291,20 +300,23 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
     const originalMap = new Map(originals.map(r => [r.key, r.row]));
     let rows: { row: HTMLTableRowElement; key: string }[] = originals;
     if (custom) {
-      originals.forEach(r => r.row.remove());
+      // Construct replacement rows before touching the native table.
       rows = matched.slice(actualPage * PAGE_SIZE, (actualPage + 1) * PAGE_SIZE).map((p, index) => {
         const key = problemKey(p.contestId,p.index);
         const entry = data.personal.get(key);
         const nativeTemplate = originals[index % originals.length].row;
         const row = originalMap.get(key) ?? makeArchiveRow(table, nativeTemplate, p, native.hideUnsolvedTags && !entry?.solved, personalStatus(entry), tagPrototype);
         if (!originalMap.has(key)) inserted.push(row);
-        parent.appendChild(row);
         return { row, key };
       });
+      const fragment = document.createDocumentFragment();
       if (!rows.length) {
         const empty = document.createElement('tr');
-        const cell = empty.insertCell(); cell.colSpan = template.cells.length; cell.textContent = appliedConflict ?? 'No matching problems.'; parent.appendChild(empty); inserted.push(empty);
+        const cell = empty.insertCell(); cell.colSpan = template.cells.length; cell.textContent = appliedConflict ?? 'No matching problems.'; fragment.appendChild(empty); inserted.push(empty);
       }
+      originals.forEach(r => r.row.remove());
+      rows.forEach(({ row }) => fragment.appendChild(row));
+      parent.appendChild(fragment);
     }
     const next = (filters.showSubmissions ? rows : []).flatMap(({ row, key }) => {
       const entry = data.personal.get(key);
@@ -352,7 +364,7 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
   }
   function apply(next: PersonalFilters) {
     const normalized = normalizePersonalFilterContext({ ...next, positions: problemPositionTokens(next.positions).join(', ') });
-    closePopup(); setPage(0); setFilters(normalized); setDraft(normalized); save(handle, true, normalized);
+    closePopup(); setPage(0); setFilters(normalized); setDraft(normalized); optedIn.current = true; saveProblemsetPreferences(handle, true, normalized);
   }
   const untouched = draft.status === 'untouched';
   const hideSolved = native.filters.status === 'unsolved';
@@ -360,6 +372,13 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
   // Count the settings cleared by Clear filters. Status and its scope
   // are one selection; the separately retained Show attempts isn't counted.
   const activeCount = [filters.status !== 'all', filters.division !== 'all', !!filters.positions.trim(), filters.minErrors > 0, filters.include.length > 0, filters.ratingOrder !== 'off', filters.attemptOrder !== 'off', filters.hideRating, filters.hideSolvedCount, filters.source !== 'all', filters.months !== 'all'].filter(Boolean).length;
+  const hasApplied = activeCount > 0 || filters.showSubmissions;
+  const restoring = !data && hasApplied && loading;
+  const statusText = restoring ? 'Restoring applied filters; native problems are visible until ready.'
+    : loading && data ? 'Updating results…'
+    : error && data ? 'Showing previous results. Open Filters to retry.'
+    : error && hasApplied ? 'Could not restore filters. Open Filters to retry.'
+    : '';
   const advancedCount = [draft.minErrors > 0, draft.include.length > 0, draft.ratingOrder !== 'off', draft.attemptOrder !== 'off', draft.hideRating, draft.hideSolvedCount, draft.source !== 'all', draft.months !== 'all'].filter(Boolean).length;
   function submissionCell(entry?: PersonalProblem) {
     if (!entry) return null;
@@ -385,18 +404,25 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
         style={{ color: theme.text, background: theme.btnBg, borderColor: theme.btnBorder }}>
       <button ref={triggerRef} type="button" className="cfpm-ps-trigger"
         aria-label={activeCount > 0 ? `Filters, ${activeCount} active` : 'Filters'}
-        aria-expanded={open} aria-controls="cfpm-ps-filter-panel"
+        aria-expanded={open} aria-controls="cfpm-ps-filter-panel" title={statusText || undefined}
         onPointerEnter={schedulePersonalPrefetch} onPointerLeave={cancelHoverPrefetch}
         onFocus={schedulePersonalPrefetch} onBlur={cancelHoverPrefetch}
         onClick={() => {
           if (open) { setOpen(false); return; }
           setDraft(filters); setOpen(true);
           if (handle) {
+            if (!optedIn.current) {
+              optedIn.current = true;
+              saveProblemsetPreferences(handle, true, filters);
+            }
             if (!data) void loadPersonal();
-            else save(handle, true, filters);
           }
         }}>
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2" fill="currentColor"/><circle cx="15" cy="17" r="2" fill="currentColor"/></svg>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          {statusText ? (error ? <><circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 4h.01"/></>
+            : <><path d="M20 10a8 8 0 1 0-2 8M20 4v6h-6"/></>)
+            : <><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2" fill="currentColor"/><circle cx="15" cy="17" r="2" fill="currentColor"/></>}
+        </svg>
         Filters{activeCount > 0 && <span className="cfpm-ps-count" aria-hidden="true" style={{ background: theme.btnActiveBg, color: theme.btnActiveText }}>{activeCount}</span>}
         {activeCount === 0 && <span aria-hidden="true">▾</span>}
       </button>
@@ -420,7 +446,9 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
         style={{ color: theme.text, background: theme.bg, borderColor: theme.border, ...panelPosition }}>
         {!handle ? <small>Log in for personal submission filters.</small> : <>
           {!data && <>{loading ? <small role="status">Loading personal filters…</small> : <button type="button" className="cfpm-ps-action-button" style={actionButtonStyle} onClick={() => void loadPersonal()}>Retry loading filters</button>}</>}
-          {error && <p role="alert">{error}</p>}
+          {error && <p role="alert">{error}{data ? ' Showing previous results.' : ''}</p>}
+          {error && data && <button type="button" className="cfpm-ps-action-button" style={actionButtonStyle} disabled={loading} onClick={() => void loadPersonal()}>Retry refresh</button>}
+          {data && loading && <small role="status">{showingCached ? 'Showing saved results while updating…' : 'Updating results…'}</small>}
           {data && <>
             <label>Status<select value={draft.status} onChange={e => setDraft(f => normalizePersonalFilterContext({ ...f, status: e.target.value as PersonalFilterStatus, statusScope: 'all' }))}>
               <option value="all">All</option><option value="untouched">Untouched</option><option value="attempted">Touched</option><option value="attempted-unsolved">Unsolved</option><option value="solved" disabled={hideSolved}>Solved</option>

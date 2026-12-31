@@ -1,0 +1,219 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { JSDOM } from 'jsdom';
+import { act, createElement } from 'react';
+import { createRoot } from 'react-dom/client';
+import { ProblemsetEnhancements } from '../src/components/ProblemsetEnhancements';
+import { DEFAULT_PERSONAL_FILTERS, readProblemsetPreferences, saveProblemsetPreferences } from '../src/services/problemsetPreferences';
+import { readProblemsetSnapshot, saveProblemsetSnapshot, SNAPSHOT_MAX_AGE } from '../src/services/problemsetSnapshotCache';
+
+function indexedDBFixture() {
+  const databases = new Map<string, Map<string, unknown>>();
+  return {
+    databases,
+    open(name: string) {
+      const exists = databases.has(name);
+      if (!exists) databases.set(name, new Map());
+      const records = databases.get(name)!;
+      const request: any = {};
+      queueMicrotask(() => {
+        request.result = {
+          objectStoreNames: { contains: () => exists },
+          createObjectStore() {}, close() {},
+          transaction() {
+            const tx: any = { objectStore: () => ({
+              get(key: string) {
+                const result = { result: structuredClone(records.get(key)) };
+                queueMicrotask(() => tx.oncomplete?.());
+                return result;
+              },
+              put(value: unknown, key: string) {
+                records.set(key, structuredClone(value));
+                queueMicrotask(() => tx.oncomplete?.());
+                return { result: key };
+              },
+            }) };
+            return tx;
+          },
+        };
+        if (!exists) request.onupgradeneeded?.();
+        request.onsuccess?.();
+      });
+      return request;
+    },
+  };
+}
+
+function fixture() {
+  const dom = new JSDOM(`<div id="host"></div><table class="problems"><tr><th>ID</th><th>Name</th><th>Rating</th><th>Solved</th></tr>
+  <tr id="native"><td class="id"><a href="/problemset/problem/100/A">100A</a></td><td><a href="/problemset/problem/100/A">Native A</a></td><td><span class="ProblemRating">1000</span></td><td><a href="/problemset/status/100/problem/A">1</a></td></tr></table>`,
+  { url: 'https://codeforces.com/problemset', pretendToBeVisual: true });
+  const w = dom.window;
+  const previous = new Map<string, PropertyDescriptor | undefined>();
+  function setGlobal(key: string, value: unknown) {
+    if (!previous.has(key)) previous.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
+    Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
+  }
+  for (const key of ['window', 'document', 'location', 'localStorage', 'sessionStorage', 'MutationObserver'] as const) setGlobal(key, key === 'window' ? w : w[key]);
+  setGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const idb = indexedDBFixture();
+  setGlobal('indexedDB', idb);
+  return { w, idb, setGlobal, close() {
+    w.close();
+    for (const [key, desc] of previous) {
+      if (desc) Object.defineProperty(globalThis, key, desc);
+      else Reflect.deleteProperty(globalThis, key);
+    }
+  } };
+}
+
+const key = 'cfpm:problemset:filters:example';
+const a = { contestId: 100, index: 'A', name: 'Native A', tags: ['dp'], rating: 1000, solvedCount: 5 };
+const b = { contestId: 200, index: 'B', name: 'Saved B', tags: ['dp'], rating: 1200, solvedCount: 5 };
+const contests = [100, 200].map(id => ({ id, name: 'Round (Div. 2)', startTimeSeconds: 100, durationSeconds: 100 }));
+const submission = (problem: typeof a, id: number) => ({ id, problem, contestId: problem.contestId, creationTimeSeconds: 150, verdict: 'WRONG_ANSWER', author: { participantType: 'CONTESTANT' } });
+
+test('preferences persist across tabs, migrate the old key, isolate accounts and handle malformed values', () => {
+  const f = fixture();
+  try {
+    f.w.sessionStorage.setItem(key, JSON.stringify({ enabled: true, filters: { status: 'pending', sort: 'rating-desc', exclude: ['dp'], positions: 12, hideRating: 'yes' } }));
+    const migrated = readProblemsetPreferences('Example');
+    assert.equal(migrated.filters.status, 'attempted-unsolved');
+    assert.equal(migrated.filters.statusScope, 'contest');
+    assert.equal(migrated.filters.ratingOrder, 'desc');
+    assert.equal(migrated.filters.positions, '');
+    assert.equal(migrated.filters.hideRating, false);
+    assert.deepEqual(migrated.filters.include, []);
+    assert.ok(f.w.localStorage.getItem(key));
+    f.w.sessionStorage.clear();
+    assert.deepEqual(readProblemsetPreferences('EXAMPLE'), migrated);
+    assert.equal(readProblemsetPreferences('Other').enabled, false);
+    assert.equal(readProblemsetPreferences(null).enabled, false);
+    saveProblemsetPreferences('example', true, DEFAULT_PERSONAL_FILTERS);
+    assert.deepEqual(readProblemsetPreferences('Example').filters, DEFAULT_PERSONAL_FILTERS);
+    // An old tab cannot override newer durable settings on reopen.
+    f.w.sessionStorage.setItem(key, JSON.stringify(migrated));
+    assert.deepEqual(readProblemsetPreferences('Example').filters, DEFAULT_PERSONAL_FILTERS);
+    f.w.localStorage.setItem(key, '{bad json');
+    f.w.sessionStorage.clear();
+    assert.equal(readProblemsetPreferences('Example').enabled, false);
+  } finally { f.close(); }
+});
+
+test('snapshot is bounded to one account and locale, rejects stale or malformed data and tolerates blocked storage', async () => {
+  const f = fixture();
+  try {
+    const snapshot = { savedAt: Date.now(), submissions: [submission(b, 1)], contests, archive: [a, b], rated: [] };
+    await saveProblemsetSnapshot('Example', snapshot);
+    assert.equal((await readProblemsetSnapshot('example'))?.submissions[0].id, 1);
+    assert.equal(await readProblemsetSnapshot('other'), null);
+    f.w.document.documentElement.lang = 'ru';
+    assert.equal(await readProblemsetSnapshot('example'), null);
+    f.w.document.documentElement.lang = '';
+    const records = f.idb.databases.get('cfpm-problemset-snapshot-v1')!;
+    const entry = records.get('latest') as any;
+    records.set('latest', { ...entry, savedAt: Date.now() - SNAPSHOT_MAX_AGE });
+    assert.equal(await readProblemsetSnapshot('example'), null);
+    records.set('latest', { ...entry, archive: [null] });
+    assert.equal(await readProblemsetSnapshot('example'), null);
+    await saveProblemsetSnapshot('other', snapshot);
+    assert.equal(records.size, 1);
+    assert.equal(await readProblemsetSnapshot('example'), null);
+    f.setGlobal('indexedDB', undefined);
+    assert.equal(await readProblemsetSnapshot('other'), null);
+    await saveProblemsetSnapshot('other', snapshot);
+  } finally { f.close(); }
+});
+
+test('restored filters show cached problems during a slow refresh and keep them on failure', async () => {
+  const f = fixture();
+  const { w } = f;
+  const table = w.document.querySelector('table')!;
+  const native = w.document.getElementById('native');
+  const host = w.document.getElementById('host')!;
+  let root = createRoot(host);
+  let pending: (() => void) | undefined;
+  let requests = 0;
+  let fail = true;
+  // One deferred history request; other API data are available immediately.
+  f.setGlobal('fetch', async (url: string) => {
+    let result: unknown;
+    if (url.includes('/user.status')) {
+      requests++;
+      await new Promise<void>(resolve => { pending = resolve; });
+      if (fail) return new Response(JSON.stringify({ status: 'FAILED', comment: 'unavailable' }));
+      result = [submission(b, 1), submission(a, 2)];
+    } else if (url.includes('/user.rating')) result = [];
+    else if (url.includes('/contest.list')) result = contests;
+    else if (url.includes('/problemset.problems')) result = { problems: [a, b], problemStatistics: [] };
+    else throw Error(url);
+    return new Response(JSON.stringify({ status: 'OK', result }));
+  });
+  const waitFor = async (predicate: () => boolean, message: string) => {
+    const deadline = Date.now() + 20_000;
+    while (!predicate() && Date.now() < deadline) {
+      await act(async () => { await new Promise(r => setTimeout(r, 50)); });
+    }
+    assert.ok(predicate(), message + " | " + JSON.stringify({ requests, names: names(), title: trigger()?.title, table: table.innerHTML, host: host.innerHTML }));
+  };
+  const names = () => Array.from(table.rows).slice(1).map(row => row.cells[1]?.querySelector('a[href*="/problemset/problem/"]')?.textContent?.trim());
+  const trigger = () => host.querySelector<HTMLButtonElement>('.cfpm-ps-trigger')!;
+  const button = (label: string) => [...w.document.querySelectorAll<HTMLButtonElement>('#cfpm-ps-filter-panel button')].find(b => b.textContent === label)!;
+  try {
+    saveProblemsetPreferences('Example', true, { ...DEFAULT_PERSONAL_FILTERS, status: 'attempted', hideRating: true });
+    await saveProblemsetSnapshot('Example', { savedAt: Date.now(), submissions: [submission(b, 1)], contests, archive: [a, b], rated: [] });
+    w.sessionStorage.clear();
+    await act(async () => root.render(createElement(ProblemsetEnhancements, { table, handle: 'Example' })));
+    await waitFor(() => names().includes('Saved B') && requests === 1, 'cached results appear before the refresh resolves');
+    assert.deepEqual(names(), ['Saved B']);
+    assert.equal(table.classList.contains('cfpm-ps-hide-rating'), true);
+    assert.match(trigger().title, /Updating results/);
+    await act(async () => trigger().click());
+    assert.equal(w.document.querySelector<HTMLSelectElement>('#cfpm-ps-filter-panel select')?.value, 'attempted');
+    assert.match(w.document.querySelector('#cfpm-ps-filter-panel')!.textContent!, /Showing saved results while updating/);
+    await act(async () => pending?.());
+    await waitFor(() => Boolean(button('Retry refresh')), 'failed refresh exposes retry');
+    assert.deepEqual(names(), ['Saved B']);
+    assert.match(trigger().title, /Showing previous results/);
+    fail = false;
+    await act(async () => button('Retry refresh').click());
+    await waitFor(() => requests === 2, 'retry should issue fresh history request');
+    assert.deepEqual(names(), ['Saved B']);
+    await act(async () => pending?.());
+    await waitFor(() => names().includes('Native A') && names().includes('Saved B') && !trigger().title, 'fresh data replaces results without clearing filters');
+    assert.equal(readProblemsetPreferences('Example').filters.status, 'attempted');
+    await act(async () => root.unmount());
+    assert.equal(table.rows[1], native);
+    assert.equal(table.classList.contains('cfpm-ps-hide-rating'), false);
+    // Remount with unavailable cache: native rows remain until live data arrives.
+    f.setGlobal('indexedDB', undefined);
+    root = createRoot(host);
+    await act(async () => root.render(createElement(ProblemsetEnhancements, { table, handle: 'Example' })));
+    await waitFor(() => requests === 3, 'cold restore starts a request');
+    assert.equal(table.rows[1], native);
+    assert.match(trigger().title, /Restoring applied filters/);
+    await act(async () => pending?.());
+    await waitFor(() => names().includes('Saved B') && names().includes('Native A'), 'cold restore completes');
+    assert.equal(table.classList.contains('cfpm-ps-hide-rating'), true);
+    // A browser back/forward-cache return refreshes the same mounted list.
+    await act(async () => w.dispatchEvent(new w.PageTransitionEvent('pageshow', { persisted: true })));
+    await waitFor(() => requests === 4, 'browser back should refresh history');
+    assert.ok(names().includes('Saved B'));
+    await act(async () => trigger().click());
+    const status = w.document.querySelector<HTMLSelectElement>('#cfpm-ps-filter-panel select')!;
+    await act(async () => {
+      status.value = 'attempted-unsolved';
+      status.dispatchEvent(new w.Event('change', { bubbles: true }));
+    });
+    await act(async () => button('Apply').click());
+    assert.equal(readProblemsetPreferences('example').filters.status, 'attempted-unsolved');
+    await act(async () => pending?.());
+    await waitFor(() => !trigger().title, 'back-navigation refresh completes');
+    assert.ok(names().includes('Saved B'));
+    assert.equal(readProblemsetPreferences('example').filters.status, 'attempted-unsolved', 'a refresh must not overwrite newer applied settings');
+  } finally {
+    pending?.();
+    await act(async () => root.unmount());
+    f.close();
+  }
+});

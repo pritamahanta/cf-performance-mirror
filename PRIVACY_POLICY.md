@@ -28,9 +28,9 @@ when you enable desktop timer alerts in the toolbar popup. Firefox stores the de
 When you open Filters above the native Codeforces problemset table,
 the extension reads your logged-in handle from the page header and loads public
 submission history (`user.status`), rating history (`user.rating`), contest metadata (`contest.list`) and the
-public problem archive (`problemset.problems`). The extension warms public metadata on the problemset and can briefly prefetch personal history when users intend to open Filters. Submission and rating history stay in page memory; unused personal prefetches expire after 30 seconds. Only public archive metadata is cached in
+public problem archive (`problemset.problems`). The extension warms public metadata on the problemset and can briefly prefetch personal history when users intend to open Filters. Unused personal prefetches stay in page memory and expire after 30 seconds. Once the user opens Filters, a single local IndexedDB snapshot of the public problem archive, contest metadata, submission fields used by the filters and rated contest IDs is saved for the last loaded handle and page language. The snapshot is reused for up to 24 hours while history is refreshed, and replaced after a successful personal load. It is not used for another handle or language. Public archive metadata is separately cached in
 IndexedDB for 15 minutes across tabs, with a sessionStorage/in-memory fallback. The existing public contest list cache is reused. The opt-in
-choice and extra filters are saved in sessionStorage, per handle, in the tab.
+choice and applied filters are saved in localStorage per handle, with a sessionStorage fallback if local storage is unavailable. No submission source code is included in the snapshot.
 No authentication tokens, additional permissions, or third-party requests are involved.
 
 ## Online Friends panel (on by default, can be turned off)

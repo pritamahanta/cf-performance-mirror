@@ -80,13 +80,13 @@ test('native filter UI updates one existing table and restores original rows', a
     });
     await waitFor(() => apiCalls.some(url => url.includes('/user.status')), 'hover should start prefetch');
     assert.equal(w.document.getElementById('cfpm-ps-filter-panel'),null);
-    assert.equal(JSON.parse(w.sessionStorage.getItem('cfpm:problemset:filters:example')!).enabled,false);
+    assert.equal(JSON.parse(w.localStorage.getItem('cfpm:problemset:filters:example')!).enabled,false);
     await act(async () => trigger.click());
     await waitFor(() => Boolean(button('Apply')), 'filter controls should load');
     for (const method of ['/user.status','/user.rating','/contest.list','/problemset.problems']) {
       assert.equal(apiCalls.filter(url=>url.includes(method)).length,1,method);
     }
-    assert.equal(JSON.parse(w.sessionStorage.getItem('cfpm:problemset:filters:example')!).enabled,true);
+    assert.equal(JSON.parse(w.localStorage.getItem('cfpm:problemset:filters:example')!).enabled,true);
     assert.equal(table.rows.length,2);
     assert.equal(table.rows[1].cells.length,5);
     assert.equal(sidebar.innerHTML,sidebarMarkup);
@@ -198,7 +198,7 @@ test('native filter UI updates one existing table and restores original rows', a
     await act(async () => sortErrors()!.click());
     assert.equal(errorDirection()?.textContent,'↓');
     await act(async () => button('Apply').click());
-    const bothSaved = JSON.parse(w.sessionStorage.getItem('cfpm:problemset:filters:example')!);
+    const bothSaved = JSON.parse(w.localStorage.getItem('cfpm:problemset:filters:example')!);
     assert.equal(bothSaved.filters.ratingOrder,'desc');
     assert.equal(bothSaved.filters.attemptOrder,'desc');
     await act(async () => trigger.click());
@@ -225,7 +225,7 @@ test('native filter UI updates one existing table and restores original rows', a
     assert.equal(button('Apply').disabled,false);
     await act(async () => button('Apply').click());
     assert.equal(table.rows[1],nativeRow);
-    const saved = JSON.parse(w.sessionStorage.getItem('cfpm:problemset:filters:example')!);
+    const saved = JSON.parse(w.localStorage.getItem('cfpm:problemset:filters:example')!);
     assert.equal(saved.filters.source,'all');
     assert.equal(saved.filters.months,'all');
     assert.equal(saved.filters.minErrors,0);
@@ -352,7 +352,7 @@ test('native filter UI updates one existing table and restores original rows', a
     assert.equal(table.classList.contains('cfpm-ps-hide-rating'),false);
     assert.equal(nativeHide.checked,true);
     assert.equal(w.location.href,nativeUrl);
-    const resetSaved = JSON.parse(w.sessionStorage.getItem('cfpm:problemset:filters:example')!);
+    const resetSaved = JSON.parse(w.localStorage.getItem('cfpm:problemset:filters:example')!);
     assert.equal(resetSaved.filters.status,'all');
     assert.equal(resetSaved.filters.statusScope,'all');
     assert.equal(resetSaved.filters.hideRating,false);
@@ -374,7 +374,7 @@ test('native filter UI updates one existing table and restores original rows', a
     await act(async () => quickReset()!.click());
     assert.equal(w.document.getElementById('cfpm-ps-filter-panel'),null);
     assert.equal(activeBadge(),null);
-    assert.equal(JSON.parse(w.sessionStorage.getItem('cfpm:problemset:filters:example')!).filters.showSubmissions,true);
+    assert.equal(JSON.parse(w.localStorage.getItem('cfpm:problemset:filters:example')!).filters.showSubmissions,true);
     assert.equal(apiCalls.length,beforeQuickReset);
 
     // Leave real custom rows and a hidden column present for the original
@@ -386,7 +386,7 @@ test('native filter UI updates one existing table and restores original rows', a
     assert.match(table.rows[1].textContent ?? '', /Archive B/);
     assert.equal(table.classList.contains('cfpm-ps-hide-rating'),true);
     await act(async () => trigger.click());
-    const savedBeforeDisable = w.sessionStorage.getItem('cfpm:problemset:filters:example');
+    const savedBeforeDisable = w.localStorage.getItem('cfpm:problemset:filters:example');
     await act(async () => root.unmount());
     assert.equal(table.rows[1], nativeRow);
     assert.equal(w.document.getElementById('favorite'), favorite);
@@ -394,7 +394,7 @@ test('native filter UI updates one existing table and restores original rows', a
     assert.equal(table.classList.contains('cfpm-ps-hide-rating'), false);
     assert.equal(w.document.getElementById('cfpm-ps-filter-panel'), null);
     assert.equal(w.document.querySelector('.cfpm-ps-attempt-host'), null);
-    assert.equal(w.sessionStorage.getItem('cfpm:problemset:filters:example'), savedBeforeDisable);
+    assert.equal(w.localStorage.getItem('cfpm:problemset:filters:example'), savedBeforeDisable);
   } finally {
     await act(async () => root.unmount());
     w.close();
