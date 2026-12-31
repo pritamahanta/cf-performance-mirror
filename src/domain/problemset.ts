@@ -53,6 +53,7 @@ export interface ArchiveFilters {
   match: 'all' | 'any';
   sort: 'newest' | 'errors' | 'errors-asc' | 'errors-desc' | 'rating-asc' | 'rating-desc' | 'solved-count' | 'solved-count-asc';
   errorTieBreak?: 'asc' | 'desc';
+  releaseOrder?: SortDirection;
 }
 export const DEFAULT_ARCHIVE_FILTERS: ArchiveFilters = {
   status: 'all', statusScope: 'all', division: 'all', positions: '', minErrors: 0, minRating: '', maxRating: '',
@@ -183,11 +184,30 @@ export function filterArchive(archive: readonly ArchiveProblem[], personal: Read
   });
   if (!sortResults) return result;
   const newest = (a: ArchiveProblem, b: ArchiveProblem) => b.contestId - a.contestId || a.index.localeCompare(b.index, undefined, { numeric: true });
+  // Codeforces exposes contest start times, not individual problem release times.
+  // Keep the existing ID-based default when this explicit sort is disabled.
+  const releaseOrder = filters.releaseOrder;
+  const releaseTime = (p: ArchiveProblem) => {
+    const start = contests.get(p.contestId)?.startTimeSeconds;
+    return typeof start === 'number' && Number.isFinite(start) && start > 0 ? start : null;
+  };
+  const chronological = releaseOrder === 'asc' || releaseOrder === 'desc'
+    ? (a: ArchiveProblem, b: ArchiveProblem) => {
+        const aTime = releaseTime(a), bTime = releaseTime(b);
+        // Unknown dates go last in either direction; equal dates use a
+        // deterministic contest-ID order and natural problem-index order.
+        if (aTime === null && bTime !== null) return 1;
+        if (bTime === null && aTime !== null) return -1;
+        const direction = releaseOrder === 'asc' ? 1 : -1;
+        return direction * ((aTime ?? 0) - (bTime ?? 0) || a.contestId - b.contestId)
+          || a.index.localeCompare(b.index, undefined, { numeric: true });
+      }
+    : newest;
   const errorDifference = (a: ArchiveProblem, b: ArchiveProblem) =>
     (personal.get(problemKey(a.contestId, a.index))?.errors ?? 0) - (personal.get(problemKey(b.contestId, b.index))?.errors ?? 0);
   return result.sort((a, b) => {
     if (filters.sort === 'errors' || filters.sort === 'errors-asc' || filters.sort === 'errors-desc') {
-      return (filters.sort === 'errors-asc' ? 1 : -1) * errorDifference(a, b) || newest(a,b);
+      return (filters.sort === 'errors-asc' ? 1 : -1) * errorDifference(a, b) || chronological(a,b);
     }
     if (filters.sort === 'rating-asc' || filters.sort === 'rating-desc') {
       // Keep unrated problems at the end, regardless of sort direction.
@@ -197,10 +217,10 @@ export function filterArchive(archive: readonly ArchiveProblem[], personal: Read
       if (ratingDifference) return ratingDifference;
       // When both controls are selected, break equal-rating ties by errors.
       const errorTie = filters.errorTieBreak ? (filters.errorTieBreak === 'asc' ? 1 : -1) * errorDifference(a,b) : 0;
-      return errorTie || newest(a,b);
+      return errorTie || chronological(a,b);
     }
-    if (filters.sort === 'solved-count' || filters.sort === 'solved-count-asc') return (filters.sort === 'solved-count' ? 1 : -1) * ((b.solvedCount ?? -1) - (a.solvedCount ?? -1)) || newest(a,b);
-    return newest(a,b);
+    if (filters.sort === 'solved-count' || filters.sort === 'solved-count-asc') return (filters.sort === 'solved-count' ? 1 : -1) * ((b.solvedCount ?? -1) - (a.solvedCount ?? -1)) || chronological(a,b);
+    return chronological(a,b);
   });
 }
 /** One consistent completion percentage and colour band for practice progress. */

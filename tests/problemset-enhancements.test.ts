@@ -66,7 +66,7 @@ test('legacy status selections migrate to valid new options without hidden scope
 });
 
 test('untouched clears only incompatible submission filters and preserves display preferences', () => {
-  const saved = { status:'untouched' as const, statusScope:'contest' as const, source:'rated' as const, months:'3', minErrors:4, ratingOrder:'desc' as const, attemptOrder:'desc' as const, include:['dp'], showSubmissions:true };
+  const saved = { status:'untouched' as const, statusScope:'contest' as const, source:'rated' as const, months:'3', minErrors:4, ratingOrder:'desc' as const, attemptOrder:'desc' as const, releaseOrder:'asc' as const, include:['dp'], showSubmissions:true };
   assert.deepEqual(normalizePersonalFilterContext(saved), {
     ...saved, statusScope:'all', source:'all', months:'all', minErrors:0, attemptOrder:'off',
   });
@@ -109,6 +109,29 @@ test('combined sorting prioritizes ratings, then independently sorts wrong attem
   assert.deepEqual(select({sort:'rating-asc',errorTieBreak:'asc'}), ['A','C1','D','E','F']);
   const unrated = {...problem(300,'G'),rating:undefined};
   assert.equal(filterArchive([...archive,unrated],personal,contests,{...DEFAULT_ARCHIVE_FILTERS,sort:'rating-desc',errorTieBreak:'desc'}).at(-1)?.index,'G');
+});
+
+test('release sorting uses contest dates, not IDs, with unknown dates last and natural position ties', () => {
+  const dated = new Map<number, CodeforcesContest>([
+    [100, { id:100, name:'Latest', startTimeSeconds:3000, durationSeconds:1000 }],
+    [200, { id:200, name:'Oldest', startTimeSeconds:1000, durationSeconds:1000 }],
+    [300, { id:300, name:'Unknown', startTimeSeconds:0, durationSeconds:1000 }],
+  ]);
+  const list = [problem(100,'A'), problem(200,'C2'), problem(200,'C1'), problem(300,'D'), problem(400,'E')];
+  const keys = (releaseOrder: 'asc' | 'desc' | 'off') => filterArchive(list,new Map(),dated,{...DEFAULT_ARCHIVE_FILTERS,releaseOrder}).map(p=>p.contestId + p.index);
+  assert.deepEqual(keys('asc'), ['200C1','200C2','100A','300D','400E']);
+  assert.deepEqual(keys('desc'), ['100A','200C1','200C2','400E','300D']);
+  assert.deepEqual(keys('off'), ['400E','300D','200C1','200C2','100A']);
+  assert.deepEqual(filterArchive(list,new Map(),dated,{...DEFAULT_ARCHIVE_FILTERS,positions:'C',releaseOrder:'desc'}).map(p=>p.index), ['C1','C2']);
+});
+
+test('release order breaks rating and wrong-attempt ties without changing existing priorities', () => {
+  const list = [problem(100,'A'), problem(200,'B'), problem(200,'C'), problem(100,'D',['dp'],1800)];
+  const history = buildPersonalProblems([sub(100,list[1],'WRONG_ANSWER',5000),sub(101,list[3],'WRONG_ANSWER',5000)],contests);
+  const filters = { ...DEFAULT_ARCHIVE_FILTERS, sort:'rating-asc' as const, errorTieBreak:'desc' as const };
+  assert.deepEqual(filterArchive(list,history,contests,{...filters, releaseOrder:'asc'}).map(p=>p.index), ['B','A','C','D']);
+  assert.deepEqual(filterArchive(list,history,contests,{...filters, releaseOrder:'desc'}).map(p=>p.index), ['B','C','A','D']);
+  assert.deepEqual(filterArchive(list,history,contests,{...DEFAULT_ARCHIVE_FILTERS,sort:'errors-desc',releaseOrder:'asc'}).map(p=>p.index), ['D','B','A','C']);
 });
 
 test('practice progress uses completion bands and accurate percentage labels', () => {

@@ -81,6 +81,7 @@ test('preferences persist across tabs, migrate the old key, isolate accounts and
     assert.equal(migrated.filters.status, 'attempted-unsolved');
     assert.equal(migrated.filters.statusScope, 'contest');
     assert.equal(migrated.filters.ratingOrder, 'desc');
+    assert.equal(migrated.filters.releaseOrder, 'off');
     assert.equal(migrated.filters.positions, '');
     assert.equal(migrated.filters.hideRating, false);
     assert.equal(migrated.filters.hidePositions, false);
@@ -90,6 +91,12 @@ test('preferences persist across tabs, migrate the old key, isolate accounts and
     assert.deepEqual(readProblemsetPreferences('EXAMPLE'), migrated);
     assert.equal(readProblemsetPreferences('Other').enabled, false);
     assert.equal(readProblemsetPreferences(null).enabled, false);
+    for (const releaseOrder of ['asc','desc'] as const) {
+      saveProblemsetPreferences('example', true, { ...DEFAULT_PERSONAL_FILTERS, releaseOrder });
+      assert.equal(readProblemsetPreferences('EXAMPLE').filters.releaseOrder, releaseOrder);
+    }
+    f.w.localStorage.setItem(key, JSON.stringify({ enabled:true, filters:{releaseOrder:'invalid'} }));
+    assert.equal(readProblemsetPreferences('Example').filters.releaseOrder, 'off');
     saveProblemsetPreferences('example', true, DEFAULT_PERSONAL_FILTERS);
     assert.deepEqual(readProblemsetPreferences('Example').filters, DEFAULT_PERSONAL_FILTERS);
     // An old tab cannot override newer durable settings on reopen.
@@ -161,7 +168,7 @@ test('restored filters show cached problems during a slow refresh and keep them 
   const trigger = () => host.querySelector<HTMLButtonElement>('.cfpm-ps-trigger')!;
   const button = (label: string) => [...w.document.querySelectorAll<HTMLButtonElement>('#cfpm-ps-filter-panel button')].find(b => b.textContent === label)!;
   try {
-    saveProblemsetPreferences('Example', true, { ...DEFAULT_PERSONAL_FILTERS, status: 'attempted', hideRating: true });
+    saveProblemsetPreferences('Example', true, { ...DEFAULT_PERSONAL_FILTERS, status: 'attempted', hideRating: true, releaseOrder: 'asc' });
     await saveProblemsetSnapshot('Example', { savedAt: Date.now(), submissions: [submission(b, 1)], contests, archive: [a, b], rated: [] });
     w.sessionStorage.clear();
     await act(async () => root.render(createElement(ProblemsetEnhancements, { table, handle: 'Example' })));
@@ -183,6 +190,8 @@ test('restored filters show cached problems during a slow refresh and keep them 
     await act(async () => pending?.());
     await waitFor(() => names().includes('Native A') && names().includes('Saved B') && !trigger().title, 'fresh data replaces results without clearing filters');
     assert.equal(readProblemsetPreferences('Example').filters.status, 'attempted');
+    assert.equal(readProblemsetPreferences('Example').filters.releaseOrder, 'asc');
+    assert.deepEqual(names(), ['Native A', 'Saved B']);
     await act(async () => root.unmount());
     assert.equal(table.rows[1], native);
     assert.equal(table.classList.contains('cfpm-ps-hide-rating'), false);
@@ -196,6 +205,7 @@ test('restored filters show cached problems during a slow refresh and keep them 
     await act(async () => pending?.());
     await waitFor(() => names().includes('Saved B') && names().includes('Native A'), 'cold restore completes');
     assert.equal(table.classList.contains('cfpm-ps-hide-rating'), true);
+    assert.deepEqual(names(), ['Native A', 'Saved B']);
     // A browser back/forward-cache return refreshes the same mounted list.
     await act(async () => w.dispatchEvent(new w.PageTransitionEvent('pageshow', { persisted: true })));
     await waitFor(() => requests === 4, 'browser back should refresh history');

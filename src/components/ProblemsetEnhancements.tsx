@@ -20,7 +20,7 @@ type NativeCell = { cell: HTMLElement; key: string };
 
 function needsArchiveFilters(filters: PersonalFilters): boolean {
   return filters.status !== 'all' || filters.division !== 'all' || !!filters.positions.trim() ||
-    filters.minErrors > 0 || filters.include.length > 0 || filters.ratingOrder !== 'off' || filters.attemptOrder !== 'off' ||
+    filters.minErrors > 0 || filters.include.length > 0 || filters.ratingOrder !== 'off' || filters.attemptOrder !== 'off' || filters.releaseOrder !== 'off' ||
     filters.source !== 'all' || filters.months !== 'all';
 }
 function checkboxByLabel(pattern: RegExp): boolean | undefined {
@@ -259,7 +259,8 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
     return filterArchive(nativeMatches.filter(p => matchesAttemptScope(data.personal.get(problemKey(p.contestId, p.index)), data.contests, data.rated, applicable.source, applicable.months)), data.personal, data.contests, {
       ...DEFAULT_ARCHIVE_FILTERS, ...applicable,
       sort: applicable.ratingOrder !== 'off' ? `rating-${applicable.ratingOrder}`
-        : applicable.attemptOrder !== 'off' ? `errors-${applicable.attemptOrder}` : nativeFilters.sort ?? 'newest',
+        : applicable.attemptOrder !== 'off' ? `errors-${applicable.attemptOrder}`
+        : applicable.releaseOrder !== 'off' ? 'newest' : nativeFilters.sort ?? 'newest',
       errorTieBreak: applicable.ratingOrder !== 'off' && applicable.attemptOrder !== 'off' ? applicable.attemptOrder : undefined,
     }, sortResults);
   }, [data, native, nativeMatches]);
@@ -377,7 +378,7 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
   const showProgressBreakdown = draft.status === 'all' || draft.status === 'attempted';
   // Count the settings cleared by Clear filters. Status and its scope
   // are one selection; the separately retained Show attempts isn't counted.
-  const activeCount = [filters.status !== 'all', filters.division !== 'all', !!filters.positions.trim(), filters.minErrors > 0, filters.include.length > 0, filters.ratingOrder !== 'off', filters.attemptOrder !== 'off', filters.hideRating, filters.hideSolvedCount, filters.hidePositions, filters.source !== 'all', filters.months !== 'all'].filter(Boolean).length;
+  const activeCount = [filters.status !== 'all', filters.division !== 'all', !!filters.positions.trim(), filters.minErrors > 0, filters.include.length > 0, filters.ratingOrder !== 'off', filters.attemptOrder !== 'off', filters.releaseOrder !== 'off', filters.hideRating, filters.hideSolvedCount, filters.hidePositions, filters.source !== 'all', filters.months !== 'all'].filter(Boolean).length;
   const hasApplied = activeCount - Number(filters.hidePositions) > 0 || filters.showSubmissions;
   const restoring = !data && hasApplied && loading;
   const statusText = restoring ? 'Restoring applied filters; native problems are visible until ready.'
@@ -385,7 +386,7 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
     : error && data ? 'Showing previous results. Open Filters to retry.'
     : error && hasApplied ? 'Could not restore filters. Open Filters to retry.'
     : '';
-  const advancedCount = [draft.minErrors > 0, draft.include.length > 0, draft.ratingOrder !== 'off', draft.attemptOrder !== 'off', draft.hideRating, draft.hideSolvedCount, draft.hidePositions, draft.source !== 'all', draft.months !== 'all'].filter(Boolean).length;
+  const advancedCount = [draft.minErrors > 0, draft.include.length > 0, draft.ratingOrder !== 'off', draft.attemptOrder !== 'off', draft.releaseOrder !== 'off', draft.hideRating, draft.hideSolvedCount, draft.hidePositions, draft.source !== 'all', draft.months !== 'all'].filter(Boolean).length;
   function submissionCell(entry?: PersonalProblem) {
     if (!entry) return null;
     const status = personalStatus(entry);
@@ -496,13 +497,16 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
                 {([
                   { label: 'Sort by ratings', key: 'ratingOrder', initial: 'asc' },
                   { label: 'Sort by wrong attempts', key: 'attemptOrder', initial: 'desc' },
-                ] as const).filter(option => !untouched || option.key === 'ratingOrder').map(option => {
+                  { label: 'Sort by release date', key: 'releaseOrder', initial: 'desc' },
+                ] as const).filter(option => !untouched || option.key !== 'attemptOrder').map(option => {
                   const order = draft[option.key];
                   const checked = order !== 'off';
                   const ascending = order === 'asc';
-                  const direction = ascending ? 'low to high' : 'high to low';
+                  const direction = option.key === 'releaseOrder'
+                    ? ascending ? 'oldest to latest' : 'latest to oldest'
+                    : ascending ? 'low to high' : 'high to low';
                   return <div key={option.key} className="cfpm-ps-sort-row">
-                    <label className="cfpm-ps-check"><input type="checkbox" checked={checked}
+                    <label className="cfpm-ps-check" title={option.key === 'releaseOrder' ? 'Based on contest start time; unknown dates last' : undefined}><input type="checkbox" checked={checked}
                       onChange={e => change(option.key, e.target.checked ? option.initial : 'off')} /> {option.label}</label>
                     {checked && <button type="button" className="cfpm-ps-sort-direction"
                       title={`${direction} — click to reverse`} aria-label={`${option.label}: ${direction}. Reverse order`}
@@ -510,7 +514,14 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
                       onClick={() => change(option.key, ascending ? 'desc' : 'asc')}>{ascending ? '↑' : '↓'}</button>}
                   </div>;
                 })}
-                {draft.ratingOrder !== 'off' && draft.attemptOrder !== 'off' && <small>Ratings first, then wrong attempts.</small>}
+                {(() => {
+                  const priority = [
+                    draft.ratingOrder !== 'off' && 'Ratings',
+                    draft.attemptOrder !== 'off' && 'Wrong attempts',
+                    draft.releaseOrder !== 'off' && 'Release date',
+                  ].filter(Boolean);
+                  return priority.length > 1 ? <small>Sort priority: {priority.join(' → ')}</small> : null;
+                })()}
                 <label className="cfpm-ps-check" title="Hide problem positions while keeping contest numbers visible"><input type="checkbox" checked={draft.hidePositions} onChange={e => change('hidePositions', e.target.checked)} /> Hide problem positions</label>
                 <label className="cfpm-ps-check"><input type="checkbox" checked={draft.hideRating} onChange={e => change('hideRating', e.target.checked)} /> Hide ratings</label>
                 <label className="cfpm-ps-check" title="Hide the number of users who solved each problem"><input type="checkbox" checked={draft.hideSolvedCount} onChange={e => change('hideSolvedCount', e.target.checked)} /> Hide solved count</label>
