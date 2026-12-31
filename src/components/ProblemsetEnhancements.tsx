@@ -11,6 +11,32 @@ import { readProblemsetSnapshot, saveProblemsetSnapshot, type ProblemsetSnapshot
 import type { CodeforcesContest, CodeforcesSubmission } from '../types/codeforces';
 import { SubmissionPopup, type SubmissionVerdicts } from './friction/SubmissionPopup';
 
+// Keep this panel-owned layout out of the shared style node: an older
+// installed extension instance may replace that node with its own CSS.
+const OPTION_LAYOUT_CSS = `
+  #cfpm-ps-filter-panel .cfpm-ps-option-grid {
+    display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; min-width: 0;
+  }
+  #cfpm-ps-filter-panel .cfpm-ps-option-group {
+    flex: 1 1 128px; min-width: 0; display: grid; gap: 4px; align-content: start;
+  }
+  #cfpm-ps-filter-panel .cfpm-ps-option-heading { font-weight: 600; margin-bottom: 1px; }
+  #cfpm-ps-filter-panel .cfpm-ps-option-group .cfpm-ps-check {
+    display: flex; align-items: center; min-width: 0; min-height: 20px; gap: 5px;
+  }
+  #cfpm-ps-filter-panel .cfpm-ps-option-group .cfpm-ps-check input { flex: 0 0 auto; margin: 0; }
+  #cfpm-ps-filter-panel .cfpm-ps-option-group .cfpm-ps-check span { min-width: 0; overflow-wrap: anywhere; }
+  #cfpm-ps-filter-panel .cfpm-ps-sort-row {
+    display: flex; align-items: center; gap: 4px; min-width: 0; min-height: 20px;
+  }
+  #cfpm-ps-filter-panel .cfpm-ps-sort-row .cfpm-ps-check { flex: 1; }
+  #cfpm-ps-filter-panel .cfpm-ps-sort-direction {
+    flex: 0 0 auto; border: 1px solid; border-radius: 3px; min-width: 20px; height: 20px; padding: 0 4px; line-height: 1;
+  }
+  #cfpm-ps-filter-panel .cfpm-ps-release-order { display: grid; gap: 3px; min-width: 0; }
+  #cfpm-ps-filter-panel .cfpm-ps-release-order select { width: 100%; min-width: 0; box-sizing: border-box; font: inherit; }
+`;
+
 const PAGE_SIZE = 50;
 const PERSONAL_PREFETCH_MAX_AGE = 30_000;
 const STATUS_LABEL = { untouched: 'Untouched', attempted: 'Attempted', solved: 'Solved', upsolved: 'Upsolved' };
@@ -451,6 +477,7 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
       </div>
       {open && createPortal(<div ref={panelRef} id="cfpm-ps-filter-panel" className="cfpm-ps-controls cfpm-ps-floating"
         style={{ color: theme.text, background: theme.bg, borderColor: theme.border, ...panelPosition }}>
+        <style data-cfpm-ps-option-layout>{OPTION_LAYOUT_CSS}</style>
         {!handle ? <small>Log in for personal submission filters.</small> : <>
           {!data && <>{loading ? <small role="status">Loading personal filters…</small> : <button type="button" className="cfpm-ps-action-button" style={actionButtonStyle} onClick={() => void loadPersonal()}>Retry loading filters</button>}</>}
           {error && <p role="alert">{error}{data ? ' Showing previous results.' : ''}</p>}

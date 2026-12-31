@@ -172,6 +172,28 @@ test('native filter UI updates one existing table and restores original rows', a
     const hideGroup = w.document.querySelector('#cfpm-ps-filter-panel [role="group"][aria-label="Hide"]')!;
     assert.equal(sortGroup.parentElement, hideGroup.parentElement);
     assert.ok(sortGroup.parentElement?.classList.contains('cfpm-ps-option-grid'));
+    // A previous extension version may overwrite the shared CSS. The
+    // panel must own these rules and remove them when the portal closes.
+    const optionLayoutStyle = () => w.document.querySelector('style[data-cfpm-ps-option-layout]');
+    const legacyStyle = w.document.createElement('style');
+    legacyStyle.id = 'cfpm-toggle-style-v2';
+    legacyStyle.textContent = '.cfpm-ps-controls label { display:grid; } .cfpm-ps-controls .cfpm-ps-check { display:flex; gap:6px; }';
+    w.document.head.append(legacyStyle);
+    assert.ok(optionLayoutStyle());
+    const verifyOptionLayout = () => {
+      const groups = w.document.querySelectorAll<HTMLElement>('.cfpm-ps-option-grid > .cfpm-ps-option-group');
+      assert.equal(groups.length, 2);
+      assert.equal(w.getComputedStyle(groups[0].parentElement!).display, 'flex');
+      assert.equal(w.getComputedStyle(groups[0].parentElement!).flexWrap, 'wrap');
+      for (const group of groups) {
+        assert.equal(w.getComputedStyle(group).flexBasis, '128px');
+        assert.equal(w.getComputedStyle(group).display, 'grid');
+      }
+      assert.equal(w.getComputedStyle(groups[0].querySelector('.cfpm-ps-option-heading')!).fontWeight, '600');
+    };
+    verifyOptionLayout();
+    legacyStyle.textContent = '.cfpm-ps-controls label { display:grid; }';
+    verifyOptionLayout();
     assert.ok(sortGroup.contains(sortRating()!));
     assert.ok(sortGroup.contains(sortErrors()!));
     assert.ok(sortGroup.contains(sortRelease()));
@@ -184,10 +206,12 @@ test('native filter UI updates one existing table and restores original rows', a
     assert.deepEqual(ids(),['100A']); // Draft only.
     await act(async () => button('Apply').click());
     assert.deepEqual(ids(),['100A','200B']);
+    assert.equal(optionLayoutStyle(),null);
     assert.equal(activeBadge()?.textContent,'1');
     assert.equal(JSON.parse(w.localStorage.getItem('cfpm:problemset:filters:example')!).filters.releaseOrder,'desc');
     await act(async () => trigger.click());
     assert.equal(sortRelease().value,'desc');
+    verifyOptionLayout();
     await selectValue('Sort by release date','asc');
     assert.equal(sortRelease().selectedOptions[0].textContent,'Oldest first');
     assert.deepEqual(ids(),['100A','200B']);
