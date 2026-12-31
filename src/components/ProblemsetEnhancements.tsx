@@ -288,6 +288,13 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
   const pageCount = Math.max(1, Math.ceil(matched.length / PAGE_SIZE));
   const actualPage = Math.min(page, pageCount - 1);
 
+  // This display-only preference can be restored without loading history.
+  // Keep it applied to the table through native-row and archive-row swaps.
+  useLayoutEffect(() => {
+    table.classList.toggle('cfpm-ps-hide-positions', filters.hidePositions);
+    return () => table.classList.remove('cfpm-ps-hide-positions');
+  }, [table, filters.hidePositions]);
+
   useLayoutEffect(() => {
     if (!data || !originals.length) return;
     const template = originals[0].row;
@@ -371,15 +378,15 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
   const showProgressBreakdown = draft.status === 'all' || draft.status === 'attempted';
   // Count the settings cleared by Clear filters. Status and its scope
   // are one selection; the separately retained Show attempts isn't counted.
-  const activeCount = [filters.status !== 'all', filters.division !== 'all', !!filters.positions.trim(), filters.minErrors > 0, filters.include.length > 0, filters.ratingOrder !== 'off', filters.attemptOrder !== 'off', filters.hideRating, filters.hideSolvedCount, filters.source !== 'all', filters.months !== 'all'].filter(Boolean).length;
-  const hasApplied = activeCount > 0 || filters.showSubmissions;
+  const activeCount = [filters.status !== 'all', filters.division !== 'all', !!filters.positions.trim(), filters.minErrors > 0, filters.include.length > 0, filters.ratingOrder !== 'off', filters.attemptOrder !== 'off', filters.hideRating, filters.hideSolvedCount, filters.hidePositions, filters.source !== 'all', filters.months !== 'all'].filter(Boolean).length;
+  const hasApplied = activeCount - Number(filters.hidePositions) > 0 || filters.showSubmissions;
   const restoring = !data && hasApplied && loading;
   const statusText = restoring ? 'Restoring applied filters; native problems are visible until ready.'
     : loading && data ? 'Updating results…'
     : error && data ? 'Showing previous results. Open Filters to retry.'
     : error && hasApplied ? 'Could not restore filters. Open Filters to retry.'
     : '';
-  const advancedCount = [draft.minErrors > 0, draft.include.length > 0, draft.ratingOrder !== 'off', draft.attemptOrder !== 'off', draft.hideRating, draft.hideSolvedCount, draft.source !== 'all', draft.months !== 'all'].filter(Boolean).length;
+  const advancedCount = [draft.minErrors > 0, draft.include.length > 0, draft.ratingOrder !== 'off', draft.attemptOrder !== 'off', draft.hideRating, draft.hideSolvedCount, draft.hidePositions, draft.source !== 'all', draft.months !== 'all'].filter(Boolean).length;
   function submissionCell(entry?: PersonalProblem) {
     if (!entry) return null;
     const status = personalStatus(entry);
@@ -505,6 +512,7 @@ export function ProblemsetEnhancements({ table, handle }: { table: HTMLTableElem
                   </div>;
                 })}
                 {draft.ratingOrder !== 'off' && draft.attemptOrder !== 'off' && <small>Ratings first, then wrong attempts.</small>}
+                <label className="cfpm-ps-check" title="Hide the problem ID, including its position (e.g. 2100C)"><input type="checkbox" checked={draft.hidePositions} onChange={e => change('hidePositions', e.target.checked)} /> Hide problem positions</label>
                 <label className="cfpm-ps-check"><input type="checkbox" checked={draft.hideRating} onChange={e => change('hideRating', e.target.checked)} /> Hide ratings</label>
                 <label className="cfpm-ps-check" title="Hide the number of users who solved each problem"><input type="checkbox" checked={draft.hideSolvedCount} onChange={e => change('hideSolvedCount', e.target.checked)} /> Hide solved count</label>
               </div>

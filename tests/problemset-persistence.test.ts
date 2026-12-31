@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -83,6 +84,7 @@ test('preferences persist across tabs, migrate the old key, isolate accounts and
     assert.equal(migrated.filters.ratingOrder, 'desc');
     assert.equal(migrated.filters.positions, '');
     assert.equal(migrated.filters.hideRating, false);
+    assert.equal(migrated.filters.hidePositions, false);
     assert.deepEqual(migrated.filters.include, []);
     assert.ok(f.w.localStorage.getItem(key));
     f.w.sessionStorage.clear();
@@ -213,6 +215,58 @@ test('restored filters show cached problems during a slow refresh and keep them 
     assert.equal(readProblemsetPreferences('example').filters.status, 'attempted-unsolved', 'a refresh must not overwrite newer applied settings');
   } finally {
     pending?.();
+    await act(async () => root.unmount());
+    f.close();
+  }
+});
+
+
+test('position-only preference restores immediately without personal history and resets cleanly', async () => {
+  const f = fixture();
+  const { w } = f;
+  const table = w.document.querySelector('table')!;
+  const host = w.document.getElementById('host')!;
+  const native = table.rows[1];
+  const id = native.cells[0].querySelector('a')!;
+  const name = native.cells[1].querySelector('a')!;
+  const style = w.document.createElement('style');
+  style.textContent = readFileSync(new URL('../src/styles/performance-mirror.css', import.meta.url), 'utf8');
+  w.document.head.append(style);
+  // Do not run the unrelated public idle warm-up.
+  Object.defineProperty(w.document, 'visibilityState', { get: () => 'hidden' });
+  let calls = 0;
+  f.setGlobal('fetch', async () => { calls++; throw Error('Unexpected request'); });
+  let root = createRoot(host);
+  const mount = () => act(async () => root.render(createElement(ProblemsetEnhancements, { table, handle: 'Example' })));
+  const verifyHidden = () => {
+    assert.equal(table.rows[1], native);
+    assert.equal(native.cells.length, 4);
+    assert.equal(w.getComputedStyle(id).visibility, 'hidden');
+    assert.equal(w.getComputedStyle(name).visibility, 'visible');
+    assert.equal(name.getAttribute('href'), '/problemset/problem/100/A');
+    assert.equal(host.querySelector('.cfpm-ps-count')?.textContent, '1');
+  };
+  try {
+    saveProblemsetPreferences('example', true, { ...DEFAULT_PERSONAL_FILTERS, hidePositions: true });
+    w.sessionStorage.clear();
+    await mount();
+    verifyHidden();
+    await act(async () => root.unmount());
+    assert.equal(w.getComputedStyle(id).visibility, 'visible');
+    assert.equal(readProblemsetPreferences('Example').filters.hidePositions, true);
+    root = createRoot(host);
+    // The first-column fallback also handles native markup without td.id.
+    native.cells[0].classList.remove('id');
+    await mount();
+    verifyHidden();
+    await act(async () => w.dispatchEvent(new w.PageTransitionEvent('pageshow', { persisted: true })));
+    assert.equal(calls, 0);
+    await act(async () => host.querySelector<HTMLButtonElement>('.cfpm-ps-quick-reset')!.click());
+    assert.equal(w.getComputedStyle(id).visibility, 'visible');
+    assert.equal(readProblemsetPreferences('Example').filters.hidePositions, false);
+    assert.equal(host.querySelector('.cfpm-ps-quick-reset'), null);
+    assert.equal(calls, 0);
+  } finally {
     await act(async () => root.unmount());
     f.close();
   }

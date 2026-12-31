@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -318,20 +319,35 @@ test('native filter UI updates one existing table and restores original rows', a
     assert.equal(profile.textContent,'Timings');
     await act(async () => profileRoot.unmount());
 
+    const style = w.document.createElement('style');
+    style.textContent = readFileSync(new URL('../src/styles/performance-mirror.css', import.meta.url), 'utf8');
+    w.document.head.append(style);
+    const idLink = () => table.rows[1].cells[0].querySelector('a')!;
+    const nameLink = () => table.rows[1].cells[1].querySelector('a')!;
+
     // Toolbar disabling unmounts while custom rows, hidden columns and the
     // overlay are present. Native DOM identity and settings must survive.
     await act(async () => trigger.click());
     await selectValue('Status','attempted');
     const hideRating = control('Hide ratings') as HTMLInputElement;
     if (!hideRating.checked) await act(async () => hideRating.click());
+    const hidePositions = () => control('Hide problem positions') as HTMLInputElement;
+    assert.equal(hidePositions().checked, false);
+    await act(async () => hidePositions().click());
+    assert.equal(w.getComputedStyle(idLink()).visibility, 'visible'); // Draft only.
     const showAttempts = () => control('Show attempts') as HTMLInputElement;
     if (!showAttempts().checked) await act(async () => showAttempts().click());
     await act(async () => button('Apply').click());
     assert.match(table.rows[1].textContent ?? '', /Archive B/);
     assert.equal(table.classList.contains('cfpm-ps-hide-rating'), true);
     assert.equal(w.document.getElementById('native-next')?.hidden, true);
-    assert.equal(activeBadge()?.textContent,'2');
-    assert.equal(trigger.getAttribute('aria-label'),'Filters, 2 active');
+    assert.equal(activeBadge()?.textContent,'3');
+    assert.equal(trigger.getAttribute('aria-label'),'Filters, 3 active');
+    assert.equal(w.getComputedStyle(idLink()).visibility, 'hidden');
+    assert.equal(w.getComputedStyle(nameLink()).visibility, 'visible');
+    assert.equal(nameLink().getAttribute('href'), '/problemset/problem/200/B');
+    assert.equal(table.rows[1].cells.length, 5);
+    assert.equal(JSON.parse(w.localStorage.getItem('cfpm:problemset:filters:example')!).filters.hidePositions, true);
     assert.equal(quickReset()?.disabled,false);
 
     // Quick reset works without opening the dropdown, preserves the native
@@ -356,6 +372,8 @@ test('native filter UI updates one existing table and restores original rows', a
     assert.equal(resetSaved.filters.status,'all');
     assert.equal(resetSaved.filters.statusScope,'all');
     assert.equal(resetSaved.filters.hideRating,false);
+    assert.equal(resetSaved.filters.hidePositions,false);
+    assert.equal(w.getComputedStyle(idLink()).visibility, 'visible');
     assert.equal(resetSaved.filters.showSubmissions,true);
     assert.equal(apiCalls.length,beforeQuickReset);
     await act(async () => nativeHide.click());
@@ -377,14 +395,16 @@ test('native filter UI updates one existing table and restores original rows', a
     assert.equal(JSON.parse(w.localStorage.getItem('cfpm:problemset:filters:example')!).filters.showSubmissions,true);
     assert.equal(apiCalls.length,beforeQuickReset);
 
-    // Leave real custom rows and a hidden column present for the original
+    // Leave real custom rows and hidden fields present for the original
     // widget-unmount regression check below.
     await act(async () => trigger.click());
     await selectValue('Status','attempted');
     await act(async () => (control('Hide ratings') as HTMLInputElement).click());
+    await act(async () => hidePositions().click());
     await act(async () => button('Apply').click());
     assert.match(table.rows[1].textContent ?? '', /Archive B/);
     assert.equal(table.classList.contains('cfpm-ps-hide-rating'),true);
+    assert.equal(w.getComputedStyle(idLink()).visibility, 'hidden');
     await act(async () => trigger.click());
     const savedBeforeDisable = w.localStorage.getItem('cfpm:problemset:filters:example');
     await act(async () => root.unmount());
@@ -392,6 +412,8 @@ test('native filter UI updates one existing table and restores original rows', a
     assert.equal(w.document.getElementById('favorite'), favorite);
     assert.equal(w.document.getElementById('native-next')?.hidden, false);
     assert.equal(table.classList.contains('cfpm-ps-hide-rating'), false);
+    assert.equal(table.classList.contains('cfpm-ps-hide-positions'), false);
+    assert.equal(w.getComputedStyle(idLink()).visibility, 'visible');
     assert.equal(w.document.getElementById('cfpm-ps-filter-panel'), null);
     assert.equal(w.document.querySelector('.cfpm-ps-attempt-host'), null);
     assert.equal(w.localStorage.getItem('cfpm:problemset:filters:example'), savedBeforeDisable);
