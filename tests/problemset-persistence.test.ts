@@ -264,7 +264,17 @@ test('position-only preference restores immediately without personal history and
   // Do not run the unrelated public idle warm-up.
   Object.defineProperty(w.document, 'visibilityState', { get: () => 'hidden' });
   let calls = 0;
-  f.setGlobal('fetch', async () => { calls++; throw Error('Unexpected request'); });
+  let releaseHistory!: () => void;
+  const historyGate = new Promise<void>(resolve => { releaseHistory = resolve; });
+  f.setGlobal('fetch', async (url: string) => {
+    calls++;
+    let result: unknown;
+    if (url.includes('/user.status')) { await historyGate; result = []; }
+    else if (url.includes('/contest.list')) result = contests;
+    else if (url.includes('/problemset.problems')) result = { problems: [a,b], problemStatistics: [] };
+    else throw Error(url);
+    return new Response(JSON.stringify({ status:'OK', result }));
+  });
   let root = createRoot(host);
   const mount = () => act(async () => root.render(createElement(ProblemsetEnhancements, { table, handle: 'Example' })));
   const verifyHidden = () => {
@@ -308,7 +318,12 @@ test('position-only preference restores immediately without personal history and
     assert.equal(w.getComputedStyle(name).opacity || '1', '1');
     await act(async () => w.dispatchEvent(new w.PageTransitionEvent('pageshow', { persisted: true })));
     assert.equal(calls, 0);
-    await act(async () => host.querySelector<HTMLButtonElement>('.cfpm-ps-quick-reset')!.click());
+    assert.equal(host.querySelector('.cfpm-ps-quick-reset'), null);
+    await act(async () => host.querySelector<HTMLButtonElement>('.cfpm-ps-trigger')!.click());
+    const clear = [...w.document.querySelectorAll<HTMLButtonElement>('#cfpm-ps-filter-panel button')].find(b => b.textContent === 'Clear filters')!;
+    assert.ok(clear, 'Clear must remain available even without loaded history');
+    assert.equal(clear.disabled,false);
+    await act(async () => clear.click());
     assert.equal(w.getComputedStyle(id).visibility, 'visible');
     assert.equal(w.getComputedStyle(id).opacity || '1', '1');
     assert.equal(readProblemsetPreferences('Example').filters.hidePositions, false);
@@ -316,8 +331,17 @@ test('position-only preference restores immediately without personal history and
     assert.equal(id.querySelector('.cfpm-ps-position-suffix'), null);
     assert.equal(id.textContent?.trim(), '100A');
     assert.equal(host.querySelector('.cfpm-ps-quick-reset'), null);
-    assert.equal(calls, 0);
+    await act(async () => releaseHistory());
+    const deadline = Date.now() + 20_000;
+    while (!w.document.querySelector('.cfpm-ps-apply') && Date.now() < deadline) {
+      await act(async () => { await new Promise(r => setTimeout(r,50)); });
+    }
+    assert.ok(w.document.querySelector('.cfpm-ps-apply'));
+    assert.equal(readProblemsetPreferences('Example').filters.hidePositions,false);
+    assert.equal(getMask(),null);
+    assert.ok(calls > 0);
   } finally {
+    releaseHistory();
     await act(async () => root.unmount());
     f.close();
   }

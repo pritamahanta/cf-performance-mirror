@@ -543,12 +543,8 @@
 /* Compact right-aligned archive controls; dropdown never changes table width. */
 #cfpm-problemset { position: relative; margin: 0 0 7px; }
 .cfpm-ps-toolbar { display: flex; justify-content: flex-end; align-items: center; position: relative; }
-/* The reset is a compact corner action, positioned by the widget. */
 .cfpm-ps-trigger-group { display: inline-flex; align-items: stretch; border: 1px solid; border-radius: 4px; }
 .cfpm-ps-trigger { display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; font: inherit; font-size: 12px; border: 0; border-radius: 3px; cursor: pointer; color: inherit; background: transparent; white-space: nowrap; }
-.cfpm-ps-quick-reset { display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 3px; color: inherit; background: transparent; cursor: pointer; }
-.cfpm-ps-quick-reset:not(:disabled):hover { background: rgba(128,128,128,.14); }
-.cfpm-ps-quick-reset:disabled { opacity: .45; cursor: default; }
 .cfpm-ps-trigger-group button:focus-visible { outline: 1px solid currentColor; outline-offset: -2px; }
 .cfpm-ps-count { display: inline-flex; align-items: center; justify-content: center; min-width: 17px; height: 17px; padding: 0 2px; box-sizing: border-box; border-radius: 9px; font-size: 10px; }
 .cfpm-ps-controls.cfpm-ps-floating { position: fixed; z-index: 10000; width: min(312px, calc(100vw - 16px)); overflow: auto; box-sizing: border-box; border: 1px solid; border-radius: 6px; padding: 12px; box-shadow: none; gap: 10px; }

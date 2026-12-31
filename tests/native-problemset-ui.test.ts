@@ -210,22 +210,10 @@ test('native filter UI updates one existing table and restores original rows', a
     assert.deepEqual(ids(),['100A','200B']);
     assert.equal(optionLayoutStyle(),null);
     assert.equal(activeBadge()?.textContent,'1');
-    // Older shared styles must not turn the corner action back into a
-    // full-height split button or remove the badge's reserved clearance.
-    legacyStyle.textContent += ' .cfpm-ps-quick-reset { width:20px; border-radius:0 3px 3px 0; } .cfpm-ps-trigger-group[data-active="true"] .cfpm-ps-trigger { padding-right:0; }';
-    const corner = quickReset()!;
-    assert.equal(corner.parentElement,trigger.parentElement);
-    assert.equal(trigger.contains(corner),false);
-    assert.equal(w.getComputedStyle(corner.parentElement!).position,'relative');
-    const cornerStyle = w.getComputedStyle(corner);
-    assert.equal(cornerStyle.position,'absolute');
-    assert.equal(cornerStyle.top,'0px');
-    assert.equal(cornerStyle.right,'0px');
-    assert.equal(cornerStyle.width,'16px');
-    assert.equal(cornerStyle.height,'16px');
-    assert.ok(parseFloat(w.getComputedStyle(trigger).paddingRight) > parseFloat(cornerStyle.width));
-    assert.equal(corner.querySelector('svg')?.getAttribute('width'),'10');
-    assert.equal(corner.getAttribute('aria-label'),'Clear active CFPM filters');
+    assert.equal(quickReset(),null);
+    assert.equal(trigger.parentElement?.querySelectorAll('button').length,1);
+    assert.equal(trigger.parentElement?.hasAttribute('data-active'),false);
+    assert.equal(trigger.style.paddingRight,'');
     assert.equal(JSON.parse(w.localStorage.getItem('cfpm:problemset:filters:example')!).filters.releaseOrder,'desc');
     await act(async () => trigger.click());
     assert.equal(sortRelease().value,'desc');
@@ -236,11 +224,11 @@ test('native filter UI updates one existing table and restores original rows', a
     await act(async () => button('Apply').click());
     assert.deepEqual(ids(),['200B','100A']);
     assert.equal(JSON.parse(w.localStorage.getItem('cfpm:problemset:filters:example')!).filters.releaseOrder,'asc');
-    await act(async () => quickReset()!.click());
+    await act(async () => trigger.click());
+    await act(async () => button('Clear filters').click());
     assert.equal(table.rows[1], nativeRow);
     assert.equal(activeBadge(),null);
     assert.equal(JSON.parse(w.localStorage.getItem('cfpm:problemset:filters:example')!).filters.releaseOrder,'off');
-    await act(async () => trigger.click());
     assert.equal(sortRelease().value,'off');
     await selectValue('Include topics','dp');
     assert.ok(button('dp ×'));
@@ -313,7 +301,7 @@ test('native filter UI updates one existing table and restores original rows', a
     assert.equal(table.rows[1].cells.length,5);
     assert.equal(activeBadge()?.textContent,'4');
     assert.equal(trigger.getAttribute('aria-label'),'Filters, 4 active');
-    assert.ok(quickReset());
+    assert.equal(quickReset(),null);
     await act(async () => trigger.click());
     const statusAfterUntouched = w.document.querySelector<HTMLSelectElement>('#cfpm-ps-filter-panel select')!;
     await act(async () => {statusAfterUntouched.value='attempted';statusAfterUntouched.dispatchEvent(new w.Event('change',{bubbles:true}));});
@@ -426,18 +414,17 @@ test('native filter UI updates one existing table and restores original rows', a
     assert.equal(nameLink().getAttribute('href'), '/problemset/problem/200/B');
     assert.equal(table.rows[1].cells.length, 5);
     assert.equal(JSON.parse(w.localStorage.getItem('cfpm:problemset:filters:example')!).filters.hidePositions, true);
-    assert.equal(quickReset()?.disabled,false);
+    assert.equal(quickReset(),null);
 
-    // Quick reset works without opening the dropdown, preserves the native
-    // filter settings and the applied Show attempts preference, and sends
-    // no additional API requests.
+    // Clearing within the dropdown preserves native filter settings and
+    // the Show attempts preference without additional API requests.
     await act(async () => nativeHide.click());
     assert.equal(nativeHide.checked,true);
     const nativeUrl = w.location.href;
-    const beforeQuickReset = apiCalls.length;
-    await act(async () => quickReset()!.click());
-    assert.equal(w.document.getElementById('cfpm-ps-filter-panel'),null);
-    assert.equal(w.document.activeElement,trigger);
+    const beforeClear = apiCalls.length;
+    await act(async () => trigger.click());
+    await act(async () => button('Clear filters').click());
+    assert.ok(w.document.getElementById('cfpm-ps-filter-panel'));
     assert.equal(activeBadge(),null);
     assert.equal(quickReset(),null);
     assert.equal(table.rows[1],nativeRow);
@@ -454,12 +441,11 @@ test('native filter UI updates one existing table and restores original rows', a
     assert.equal(idLink().querySelector('.cfpm-ps-position-suffix'), null);
     assert.equal(w.getComputedStyle(idLink()).visibility, 'visible');
     assert.equal(resetSaved.filters.showSubmissions,true);
-    assert.equal(apiCalls.length,beforeQuickReset);
+    assert.equal(apiCalls.length,beforeClear);
     await act(async () => nativeHide.click());
 
     // Reapply, edit the draft without applying, and reset from the open
     // panel. The badge must reflect applied settings, not the draft.
-    await act(async () => trigger.click());
     await selectValue('Status','attempted');
     await act(async () => (control('Hide ratings') as HTMLInputElement).click());
     await act(async () => button('Apply').click());
@@ -468,15 +454,14 @@ test('native filter UI updates one existing table and restores original rows', a
     await act(async () => showAttempts().click());
     assert.equal(showAttempts().checked,false);
     assert.equal(activeBadge()?.textContent,'2');
-    await act(async () => quickReset()!.click());
-    assert.equal(w.document.getElementById('cfpm-ps-filter-panel'),null);
+    await act(async () => button('Clear filters').click());
+    assert.ok(w.document.getElementById('cfpm-ps-filter-panel'));
     assert.equal(activeBadge(),null);
-    assert.equal(JSON.parse(w.localStorage.getItem('cfpm:problemset:filters:example')!).filters.showSubmissions,true);
-    assert.equal(apiCalls.length,beforeQuickReset);
+    assert.equal(JSON.parse(w.localStorage.getItem('cfpm:problemset:filters:example')!).filters.showSubmissions,false);
+    assert.equal(apiCalls.length,beforeClear);
 
     // Leave real custom rows and hidden fields present for the original
     // widget-unmount regression check below.
-    await act(async () => trigger.click());
     await selectValue('Status','attempted');
     await act(async () => (control('Hide ratings') as HTMLInputElement).click());
     await act(async () => hidePositions().click());
